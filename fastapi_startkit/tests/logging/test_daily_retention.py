@@ -76,4 +76,4 @@ class DailyRetentionTest(unittest.TestCase):
 
         self.open_channel()
 
-        self.assertEqual(self.remaining(), ["2026-07-20.log", "2020-01-01.txt", "laravel.log", "notes.txt"])
+        self.assertEqual(self.remaining(), ["2020-01-01.txt", "2026-07-20.log", "laravel.log", "notes.txt"])
