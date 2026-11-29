@@ -1,10 +1,10 @@
-from .drivers import LogSingleDriver, LogTerminalDriver, LogSlackDriver, LogSyslogDriver
+from .drivers import LogDailyDriver, LogSingleDriver, LogTerminalDriver, LogSlackDriver, LogSyslogDriver
 
 
 class DriverFactory:
     drivers = {
         "single": LogSingleDriver,
-        "daily": LogSingleDriver,
+        "daily": LogDailyDriver,
         "slack": LogSlackDriver,
         "syslog": LogSyslogDriver,
         "terminal": LogTerminalDriver,

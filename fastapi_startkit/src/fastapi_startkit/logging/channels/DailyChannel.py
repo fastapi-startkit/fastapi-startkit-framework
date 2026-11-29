@@ -19,9 +19,12 @@ class DailyChannel(BaseChannel):
         self.max_level = Config.get("logging.channels.daily.level")
         make_directory(path)
         self.driver = self.driver_class(driver or Config.get("logging.channels.daily.driver"))(
-            path=path, max_level=self.max_level
+            path=path, max_level=self.max_level, on_rollover=self.prune_for_retention
         )
         self.prune(path, self.retention_days())
+
+    def prune_for_retention(self, current_path: str) -> None:
+        self.prune(current_path, self.retention_days())
 
     @staticmethod
     def retention_days() -> int:

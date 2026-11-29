@@ -8,22 +8,23 @@ class LogSingleDriver(BaseDriver):
         self.path = path
         self.log = logging.getLogger("root")
 
-        handler = logging.FileHandler(self.path, "a")
+        self.handler = logging.FileHandler(self.path, "a")
         formatter = logging.Formatter("{} - %(levelname)s - %(message)s".format(self.get_time().to_datetime_string()))
 
-        handler.setFormatter(formatter)
-        self.log.addHandler(handler)
+        self.handler.setFormatter(formatter)
+        self.log.addHandler(self.handler)
 
     def change_format(self, changed_format):
         for hdlr in self.log.handlers[:]:  # remove all old handlers
             self.log.removeHandler(hdlr)
+        self.handler.close()
 
-        handler = logging.FileHandler(self.path, "a")
+        self.handler = logging.FileHandler(self.path, "a")
         formatter = logging.Formatter(changed_format)
 
-        handler.setFormatter(formatter)
+        self.handler.setFormatter(formatter)
 
-        self.log.addHandler(handler)
+        self.log.addHandler(self.handler)
 
     def emergency(self, message, *args, **kwargs):
         self.log.setLevel(logging.CRITICAL)

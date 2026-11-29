@@ -22,6 +22,7 @@ from fastapi_startkit.logging.channels.MultiBaseChannel import MultiBaseChannel
 from fastapi_startkit.logging.config import LoggingConfig
 from fastapi_startkit.logging.config import channels as config_channels
 from fastapi_startkit.logging.drivers.BaseDriver import BaseDriver
+from fastapi_startkit.logging.drivers.LogDailyDriver import LogDailyDriver
 from fastapi_startkit.logging.drivers.LogSingleDriver import LogSingleDriver
 from fastapi_startkit.logging.drivers.LogSlackDriver import LogSlackDriver, SlackApiError, SlackChannelNotFound
 from fastapi_startkit.logging.drivers.LogSyslogDriver import LogSyslogDriver
@@ -120,7 +121,7 @@ class ChannelFactoryTest(unittest.TestCase):
 class DriverFactoryTest(unittest.TestCase):
     def test_make_maps_names_to_driver_classes(self):
         self.assertIs(DriverFactory.make("single"), LogSingleDriver)
-        self.assertIs(DriverFactory.make("daily"), LogSingleDriver)
+        self.assertIs(DriverFactory.make("daily"), LogDailyDriver)
         self.assertIs(DriverFactory.make("slack"), LogSlackDriver)
         self.assertIs(DriverFactory.make("syslog"), LogSyslogDriver)
         self.assertIs(DriverFactory.make("terminal"), LogTerminalDriver)

@@ -28,8 +28,32 @@ The `daily` log channel writes one `YYYY-MM-DD.log` file per day and never remov
 
 ## Limitation
 
-Pruning happens only when a `DailyChannel` is constructed. The channel computes its path once, so a long-running process does not switch files or prune at midnight; this happens on the next boot or channel construction. In-process daily rollover is not implemented here.
+Pruning happens only when a `DailyChannel` is constructed. The channel computes its path once, so a long-running process does not switch files or prune at midnight; this happens on the next boot or channel construction. In-process daily rollover is not implemented here. Resolved by the 2026-11-29 amendment below.
 
 ## Validation
 
 `tests/logging/test_daily_retention.py` covers keeping only the newest `days` files, custom and zero `days`, invalid and negative values, future-dated files not evicting today's file, non-dated and impossible-date names being ignored, and unlink failures not raising.
+
+## 2026-11-29: In-process daily rollover
+
+### Problem
+
+A process that runs for weeks kept writing to the file dated its boot day and never pruned again, so files older than `days` survived until a restart.
+
+### Alternatives
+
+1. **Scheduler, cron or thread that prunes.** Rejected: it adds a second moving part, and deleting from outside can unlink a file the process still holds open.
+2. **Roll over in `DailyChannel` level methods.** Rejected: `StackChannel` calls `channel.driver` directly and would bypass it.
+3. **Roll over in the driver (chosen).** Every level method of `LogSingleDriver` goes through `change_format`, the one point both channels reach.
+
+### Decision
+
+- The `daily` driver is a new `LogDailyDriver(LogSingleDriver)`; `single` is unchanged.
+- Before each write it compares today's date, in the logging timezone, with a cached date string. Same-day writes do nothing more.
+- On a new date, under a lock with a second check inside it, it points the driver at the new `YYYY-MM-DD.log` and calls the channel's `prune_for_retention` once, then stores the date. Concurrent writers roll over once.
+- `LogSingleDriver` now keeps its handler and closes the previous one when it replaces it, so no file handle outlives the day and none is duplicated.
+- No scheduler, cron or thread.
+
+### Validation
+
+`tests/logging/test_daily_rollover.py` freezes time across midnight and checks the new file is written, the old handle is closed without duplicates, files beyond `days` are removed, `days = 0` keeps all, same-day writes never prune, and concurrent writes roll over once.
