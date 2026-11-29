@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pendulum
 
 from fastapi_startkit.application import app as get_app
+from fastapi_startkit.facades import Config
 from fastapi_startkit.logging.channels import DailyChannel
 from fastapi_startkit.logging.config import LoggingConfig
 from fastapi_startkit.logging.config import channels as config_channels
@@ -42,14 +43,14 @@ class DailyRetentionTest(unittest.TestCase):
         self.assertEqual(config_channels.DailyChannel().days, 14)
         self.assertEqual(LoggingConfig().channels["daily"].days, 14)
 
-    def test_removes_files_older_than_days(self):
-        self.config.set("logging.channels.daily.days", 14)
-        for name in ("2026-07-05.log", "2026-07-06.log", "2026-07-07.log", "2026-07-19.log"):
-            self.touch(name)
+    def test_keeps_only_newest_days_files(self):
+        for day in range(1, 20):
+            self.touch(f"2026-07-{day:02d}.log")
 
         self.open_channel()
 
-        self.assertEqual(self.remaining(), ["2026-07-07.log", "2026-07-19.log", "2026-07-20.log"])
+        expected = [f"2026-07-{day:02d}.log" for day in range(7, 21)]
+        self.assertEqual(self.remaining(), expected)
 
     def test_honours_configured_days(self):
         self.config.set("logging.channels.daily.days", 2)
@@ -60,17 +61,31 @@ class DailyRetentionTest(unittest.TestCase):
 
         self.assertEqual(self.remaining(), ["2026-07-19.log", "2026-07-20.log"])
 
-    def test_missing_days_falls_back_to_fourteen(self):
-        self.config.set("logging.channels.daily.days", None)
-        self.touch("2026-07-01.log")
-        self.touch("2026-07-10.log")
+    def test_zero_days_keeps_everything(self):
+        self.config.set("logging.channels.daily.days", 0)
+        for name in ("2020-01-01.log", "2020-01-02.log"):
+            self.touch(name)
 
-        with patch("fastapi_startkit.logging.channels.DailyChannel.Config.get", side_effect=lambda key, default=None: default if key.endswith("days") else self.config.get(key, default)):
+        self.open_channel()
+
+        self.assertEqual(self.remaining(), ["2020-01-01.log", "2020-01-02.log", "2026-07-20.log"])
+
+    def test_missing_days_falls_back_to_fourteen(self):
+        original = Config.get
+
+        def without_days(key, default=None):
+            return default if key.endswith("daily.days") else original(key, default)
+
+        for day in range(1, 20):
+            self.touch(f"2026-07-{day:02d}.log")
+
+        with patch.object(Config, "get", side_effect=without_days):
             self.open_channel()
 
-        self.assertEqual(self.remaining(), ["2026-07-10.log", "2026-07-20.log"])
+        self.assertEqual(len(self.remaining()), 14)
 
     def test_ignores_files_that_are_not_dated_logs(self):
+        self.config.set("logging.channels.daily.days", 1)
         for name in ("notes.txt", "laravel.log", "2020-01-01.txt", "2020-01-01.log"):
             self.touch(name)
 
