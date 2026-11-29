@@ -1,21 +1,20 @@
 import os
 import threading
-from typing import Callable
+from typing import Callable, override
 
 from .LogSingleDriver import LogSingleDriver
 
 
 class LogDailyDriver(LogSingleDriver):
-    def __init__(
-        self, *args, path: str, max_level: str | None = None, on_rollover: Callable[[str], None] | None = None, **kwargs
-    ):
-        super().__init__(*args, path=path, max_level=max_level, **kwargs)
+    def __init__(self, path: str, max_level: str | None = None, on_rollover: Callable[[str], None] | None = None):
+        super().__init__(path=path, max_level=max_level)
         self.directory = os.path.dirname(path)
         self.date = os.path.basename(path).removesuffix(".log")
         self.on_rollover = on_rollover
         self.rollover_lock = threading.Lock()
 
-    def change_format(self, changed_format):
+    @override
+    def change_format(self, changed_format: str):
         self.roll_to_today()
         super().change_format(changed_format)
 
