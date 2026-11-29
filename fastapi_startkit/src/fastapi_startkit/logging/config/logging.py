@@ -17,6 +17,7 @@ class LoggingConfig(Config):
             "daily": DailyChannel(
                 level=env("LOG_DAILY_LEVEL", "debug"),
                 path=env("LOG_DAILY_PATH", "storage/logs"),
+                days=env("LOG_DAILY_DAYS", 14),
             ),
             "terminal": TerminalChannel(
                 level=env("LOG_TERMINAL_LEVEL", "info"),

@@ -20,6 +20,7 @@ class DailyChannel(Config):
     driver: str = "daily"
     level: str = "debug"
     path: str = "storage/logs"
+    days: int = 14
 
 
 @dataclass
