@@ -107,6 +107,14 @@ class DailyRetentionTest(unittest.TestCase):
 
         self.assertIn("2026-07-01.log", self.remaining())
 
+    def test_unreadable_directory_does_not_crash(self):
+        self.touch("2026-07-01.log")
+
+        with patch("os.scandir", side_effect=PermissionError):
+            channel = self.open_channel()
+
+        self.assertTrue(channel.driver.path.endswith("2026-07-20.log"))
+
     def test_rejects_impossible_dates(self):
         self.config.set("logging.channels.daily.days", 1)
         self.touch("2026-13-45.log")
