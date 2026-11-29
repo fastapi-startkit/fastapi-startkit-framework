@@ -15,9 +15,10 @@ class DailyChannel(BaseChannel):
         self.driver = self.driver_class(driver or Config.get("logging.channels.daily.driver"))(
             path=path, max_level=self.max_level
         )
-        self.prune(os.path.dirname(path), int(Config.get("logging.channels.daily.days", 14)))
+        days = Config.get("logging.channels.daily.days")
+        self.prune(os.path.dirname(path), 14 if days is None else int(days))
 
-    def prune(self, directory, days):
+    def prune(self, directory: str, days: int) -> None:
         if days <= 0:
             return
         dated_logs = sorted(glob.glob(os.path.join(directory, "????-??-??.log")), reverse=True)
