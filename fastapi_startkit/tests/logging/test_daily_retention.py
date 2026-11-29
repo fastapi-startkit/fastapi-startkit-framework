@@ -70,6 +70,52 @@ class DailyRetentionTest(unittest.TestCase):
 
         self.assertEqual(self.remaining(), ["2020-01-01.log", "2020-01-02.log", "2026-07-20.log"])
 
+    def test_future_dated_file_does_not_evict_todays_file(self):
+        self.config.set("logging.channels.daily.days", 1)
+        self.touch("2026-07-25.log")
+        self.touch("2026-07-26.log")
+
+        self.open_channel()
+
+        self.assertIn("2026-07-20.log", self.remaining())
+
+    def test_invalid_days_fall_back_to_fourteen(self):
+        for value in ("abc", "", None, -3):
+            with self.subTest(value=value):
+                self.config.set("logging.channels.daily.days", value)
+                self.assertEqual(DailyChannel.retention_days(), 14)
+
+    def test_numeric_string_days_is_honoured(self):
+        self.config.set("logging.channels.daily.days", "3")
+        self.assertEqual(DailyChannel.retention_days(), 3)
+
+    def test_negative_days_prunes_like_default(self):
+        self.config.set("logging.channels.daily.days", -1)
+        for day in range(1, 20):
+            self.touch(f"2026-07-{day:02d}.log")
+
+        self.open_channel()
+
+        self.assertEqual(len(self.remaining()), 14)
+
+    def test_unlink_failure_does_not_crash(self):
+        self.config.set("logging.channels.daily.days", 1)
+        self.touch("2026-07-01.log")
+
+        with patch("pathlib.Path.unlink", side_effect=PermissionError):
+            self.open_channel()
+
+        self.assertIn("2026-07-01.log", self.remaining())
+
+    def test_rejects_impossible_dates(self):
+        self.config.set("logging.channels.daily.days", 1)
+        self.touch("2026-13-45.log")
+        self.touch("2026-07-01.log")
+
+        self.open_channel()
+
+        self.assertEqual(self.remaining(), ["2026-07-20.log", "2026-13-45.log"])
+
     def test_missing_days_falls_back_to_fourteen(self):
         original = Config.get
 
