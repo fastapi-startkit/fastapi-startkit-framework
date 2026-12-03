@@ -393,6 +393,11 @@ else:
 
     class Validated:
         def __class_getitem__(cls, model: type[FormRequest]) -> Any:
-            from fastapi import Depends
+            try:
+                from fastapi import Depends
+            except ImportError as error:
+                raise ImportError(
+                    "Validated[...] requires FastAPI. Install it with: uv add 'fastapi-startkit[fastapi]'"
+                ) from error
 
             return Annotated[model, Depends(validated_dependency(model))]

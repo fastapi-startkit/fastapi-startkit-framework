@@ -2,6 +2,8 @@ from collections.abc import Mapping
 from typing import Annotated, Any
 
 import asyncio
+import sys
+from unittest import mock
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -13,6 +15,7 @@ from fastapi_startkit.validation import (
     Field,
     FormRequest,
     Rule,
+    Validated,
     ValidationException,
     Validator,
 )
@@ -487,3 +490,12 @@ def test_builder_methods_append_their_rules():
         rules.NotIn,
         rules.Confirmed,
     ]
+
+
+def test_validated_without_fastapi_raises_clear_import_error():
+    with mock.patch.dict(sys.modules, {"fastapi": None}):
+        with pytest.raises(ImportError) as caught:
+            _ = Validated[RegisterUser]
+
+    assert "fastapi-startkit[fastapi]" in str(caught.value)
+    assert isinstance(caught.value.__cause__, ImportError)
