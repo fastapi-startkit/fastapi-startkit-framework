@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Episode 1: Hello Cargo — Slides</title>
+<style>
+  :root {
+    --bg: #0f111a;
+    --surface: #181c2a;
+    --surface-2: #20263a;
+    --border: #2c344f;
+    --text: #eef1f8;
+    --muted: #9aa5c4;
+    --rust: #f97316;
+    --rust-soft: rgba(249, 115, 22, 0.14);
+    --py: #38bdf8;
+    --py-soft: rgba(56, 189, 248, 0.14);
+    --green: #34d399;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    overflow: hidden;
+  }
+
+  .deck {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+  }
+
+  .slide {
+    display: none;
+    width: 100%;
+    height: 100%;
+    padding: 56px 76px 72px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 28px;
+    background:
+      radial-gradient(circle at 88% 12%, rgba(249, 115, 22, 0.12), transparent 36%),
+      radial-gradient(circle at 12% 90%, rgba(56, 189, 248, 0.10), transparent 38%),
+      var(--bg);
+  }
+
+  .slide.active { display: flex; }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 16px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--rust);
+    font-weight: 600;
+  }
+
+  h1 {
+    font-size: 62px;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+    font-weight: 800;
+    max-width: 1180px;
+  }
+
+  h2 {
+    font-size: 44px;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-weight: 750;
+  }
+
+  .subtitle {
+    font-size: 24px;
+    color: var(--muted);
+    max-width: 960px;
+    line-height: 1.45;
+  }
+
+  .pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 8px;
+  }
+
+  .pill {
+    font-family: var(--mono);
+    font-size: 16px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .pill.rust { border-color: rgba(249, 115, 22, 0.5); background: var(--rust-soft); color: #fdba74; }
+  .pill.py { border-color: rgba(56, 189, 248, 0.5); background: var(--py-soft); color: #7dd3fc; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    font-size: 22px;
+  }
+
+  th, td {
+    padding: 18px 24px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  th {
+    background: var(--surface-2);
+    font-size: 17px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+
+  th.col-py { color: var(--py); }
+  th.col-rust { color: var(--rust); }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.9em;
+    background: rgba(255, 255, 255, 0.06);
+    padding: 3px 8px;
+    border-radius: 6px;
+    color: #f8fafc;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+    width: 100%;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 26px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .card.py { border-top: 4px solid var(--py); }
+  .card.rust { border-top: 4px solid var(--rust); }
+
+  .card-title {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .card.py .card-title { color: var(--py); }
+  .card.rust .card-title { color: var(--rust); }
+
+  pre {
+    font-family: var(--mono);
+    font-size: 21px;
+    line-height: 1.55;
+    background: #0b0d14;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+    overflow-x: auto;
+    color: #e2e8f0;
+  }
+
+  .note {
+    font-size: 20px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+
+  .checklist {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .checklist li {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 5px solid var(--green);
+    border-radius: 12px;
+    padding: 18px 24px;
+    font-size: 23px;
+    line-height: 1.35;
+  }
+
+  .checklist strong { color: #ffffff; }
+  .checklist span { color: var(--muted); }
+
+  .teaser-box {
+    background: var(--surface);
+    border: 1px solid rgba(249, 115, 22, 0.45);
+    border-radius: 18px;
+    padding: 32px 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .hud {
+    position: fixed;
+    bottom: 20px;
+    right: 32px;
+    left: 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--mono);
+    font-size: 14px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  .hud-controls {
+    display: flex;
+    gap: 10px;
+    pointer-events: auto;
+  }
+
+  .hud button {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-family: var(--mono);
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .hud button:hover { border-color: var(--rust); }
+
+  @media print {
+    @page { size: 1920px 1080px; margin: 0; }
+    html, body { overflow: visible; height: auto; }
+    .deck { height: auto; }
+    .slide {
+      display: flex !important;
+      width: 1920px;
+      height: 1080px;
+      page-break-after: always;
+      break-after: page;
+    }
+    .hud { display: none; }
+  }
+</style>
+</head>
+<body>
+<main class="deck" id="deck">
+
+  <section class="slide active" data-slide="1">
+    <div class="eyebrow">Rust for Python &amp; FastAPI Developers · Arc 1: Foundations · Episode 1</div>
+    <h1>Hello Cargo — Your First Rust Project Without Virtualenv Pain</h1>
+    <p class="subtitle">
+      Scaffold, type-check, lint, and run a Rust CLI with one tool—and turn compiler diagnostics into your fastest feedback loop.
+    </p>
+    <div class="pill-row">
+      <span class="pill rust">cargo new / check / run / clippy</span>
+      <span class="pill">Cargo.toml &amp; Cargo.lock</span>
+      <span class="pill">let vs let mut</span>
+      <span class="pill">Scalar Types &amp; Expressions</span>
+      <span class="pill py">Python / FastAPI Mental Model</span>
+    </div>
+  </section>
+
+  <section class="slide" data-slide="2">
+    <div class="eyebrow">Beat 1 · 0:45–2:00</div>
+    <h2>One Toolchain Instead of Five</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Job</th>
+          <th class="col-py">Python / FastAPI Stack</th>
+          <th class="col-rust">Rust (Cargo)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Project scaffold</td>
+          <td><code>uv init</code> / cookiecutter</td>
+          <td><code>cargo new</code></td>
+        </tr>
+        <tr>
+          <td>Manifest &amp; lockfile</td>
+          <td><code>pyproject.toml</code> + <code>uv.lock</code></td>
+          <td><code>Cargo.toml</code> + <code>Cargo.lock</code></td>
+        </tr>
+        <tr>
+          <td>Type checker</td>
+          <td><code>mypy</code> / <code>pyright</code></td>
+          <td><code>cargo check</code> (<code>rustc</code>)</td>
+        </tr>
+        <tr>
+          <td>Linter &amp; formatter</td>
+          <td><code>ruff check</code> / <code>ruff format</code></td>
+          <td><code>cargo clippy</code> / <code>cargo fmt</code></td>
+        </tr>
+        <tr>
+          <td>Tests &amp; execution</td>
+          <td><code>pytest</code> / <code>uv run python main.py</code></td>
+          <td><code>cargo test</code> / <code>cargo run</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="slide" data-slide="3">
+    <div class="eyebrow">Beat 2 · 3:00–4:15</div>
+    <h2>Manifest &amp; Lockfile: No Virtualenv Required</h2>
+    <div class="grid-2">
+      <div class="card py">
+        <div class="card-title"><span>Python</span><span>pyproject.toml + uv.lock</span></div>
+<pre>[project]
+name = "health-ping"
+version = "0.1.0"
+requires-python = "&gt;=3.11"
+dependencies = []</pre>
+        <p class="note">Artifacts live in <code>.venv/</code>; type checks require a separate tool.</p>
+      </div>
+      <div class="card rust">
+        <div class="card-title"><span>Rust</span><span>Cargo.toml + Cargo.lock</span></div>
+<pre>[package]
+name = "health_ping"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]</pre>
+        <p class="note"><code>cargo check</code> verifies types &amp; writes <code>Cargo.lock</code>; builds live in <code>target/</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-slide="4">
+    <div class="eyebrow">Beat 3 · 4:15–5:30</div>
+    <h2>Immutability by Default: <code>let</code> vs <code>let mut</code></h2>
+    <div class="grid-2">
+      <div class="card py">
+        <div class="card-title"><span>Python</span><span>Rebindable by default</span></div>
+<pre>max_attempts: int = 3
+healthy_count: int = 0
+healthy_count += 1</pre>
+        <p class="note">Any variable can be reassigned unless guarded with <code>Final</code> + a type checker.</p>
+      </div>
+      <div class="card rust">
+        <div class="card-title"><span>Rust</span><span>Opt into mutation with mut</span></div>
+<pre>let max_attempts: u32 = 3;
+let mut healthy_count: u32 = 0;
+healthy_count += 1;</pre>
+        <p class="note"><code>let</code> is immutable by default—mutability is explicit at the declaration site.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-slide="5">
+    <div class="eyebrow">Beat 3 · 5:30–6:45</div>
+    <h2>Scalar Types: Explicit Sizes, Zero Surprises</h2>
+    <table>
+      <thead>
+        <tr>
+          <th class="col-py">Python</th>
+          <th class="col-rust">Rust Scalar Types</th>
+          <th>Example</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>int</code> (arbitrary precision)</td>
+          <td>Signed: <code>i8</code>..<code>i128</code>, <code>isize</code><br />Unsigned: <code>u8</code>..<code>u128</code>, <code>usize</code></td>
+          <td><code>let port: u16 = 8000;</code><br /><code>let delta: i32 = -5;</code></td>
+        </tr>
+        <tr>
+          <td><code>float</code> (64-bit IEEE 754)</td>
+          <td><code>f32</code>, <code>f64</code> (default)</td>
+          <td><code>let budget_ms: f64 = 150.0;</code></td>
+        </tr>
+        <tr>
+          <td><code>bool</code> (<code>True</code> / <code>False</code>)</td>
+          <td><code>bool</code> (<code>true</code> / <code>false</code>)</td>
+          <td><code>let strict: bool = true;</code></td>
+        </tr>
+        <tr>
+          <td>1-char <code>str</code></td>
+          <td><code>char</code> (4-byte Unicode scalar)</td>
+          <td><code>let grade: char = 'A';</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="slide" data-slide="6">
+    <div class="eyebrow">Beat 4 · 6:45–9:30</div>
+    <h2>Expressions vs. Statements &amp; <code>println!</code> Macros</h2>
+    <div class="grid-2">
+      <div class="card rust">
+        <div class="card-title"><span>Expressions Return Values</span><span>No trailing ;</span></div>
+<pre>let status = if is_up { "UP" } else { "DOWN" };
+
+fn uptime_percent(healthy: u32, total: u32) -&gt; f64 {
+    (healthy as f64 / total as f64) * 100.0
+}</pre>
+        <p class="note">Adding a trailing <code>;</code> turns an expression into a statement returning <code>()</code>.</p>
+      </div>
+      <div class="card rust">
+        <div class="card-title"><span>println! Macro</span><span>Checked at compile time</span></div>
+<pre>println!("[{label}] port={port} pct={pct:.1}%");
+println!("debug sample: {sample:?}");</pre>
+        <p class="note"><code>!</code> marks a macro. <code>{var}</code> = Display, <code>{pct:.1}</code> = precision, <code>{var:?}</code> = Debug (like Python <code>!r</code>).</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-slide="7">
+    <div class="eyebrow">Beat 6 · 12:00–12:35</div>
+    <h2>Episode 1 Recap</h2>
+    <ul class="checklist">
+      <li><strong>Unified toolchain:</strong> <span><code>cargo new</code>, <code>cargo check</code>, <code>cargo clippy</code>, and <code>cargo run</code> replace virtualenv + glue scripts.</span></li>
+      <li><strong>Deterministic builds:</strong> <span><code>Cargo.toml</code> + <code>Cargo.lock</code> mirror <code>pyproject.toml</code> + <code>uv.lock</code>.</span></li>
+      <li><strong>Explicit mutability &amp; scalars:</strong> <span><code>let</code> vs <code>let mut</code> and sized types like <code>u16</code> / <code>f64</code> document intent.</span></li>
+      <li><strong>Expression-oriented syntax:</strong> <span><code>if/else</code> yields values; omit the trailing <code>;</code> to return from a function.</span></li>
+      <li><strong>Compiler as pair programmer:</strong> <span><code>rustc</code> catches <code>E0308</code> before execution; <code>clippy -- -D warnings</code> keeps code idiomatic.</span></li>
+    </ul>
+  </section>
+
+  <section class="slide" data-slide="8">
+    <div class="eyebrow">Up Next · Episode 2</div>
+    <h1>Ownership &amp; Borrowing</h1>
+    <p class="subtitle">Why Rust Has No Garbage Collector — and why <code>host: &amp;str</code> had an ampersand.</p>
+    <div class="teaser-box">
+      <div class="grid-2">
+        <div class="card py">
+          <div class="card-title"><span>Python FastAPI Pitfall</span><span>Silent in-place mutation</span></div>
+<pre>def enrich_tags(tags: list[str]) -&gt; None:
+    tags.append("internal")</pre>
+        </div>
+        <div class="card rust">
+          <div class="card-title"><span>Rust Borrow Checker</span><span>Readers or one writer</span></div>
+<pre>fn read_tags(tags: &amp;[String]) { ... }
+fn add_tag(tags: &amp;mut Vec&lt;String&gt;) { ... }</pre>
+        </div>
+      </div>
+      <div class="pill-row">
+        <span class="pill rust">Move vs Copy vs .clone()</span>
+        <span class="pill">&amp;T vs &amp;mut T</span>
+        <span class="pill">&amp;str vs String</span>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<div class="hud">
+  <span id="counter">Slide 1 / 8 · Episode 1: Hello Cargo</span>
+  <div class="hud-controls">
+    <button type="button" id="prevBtn">← Prev</button>
+    <button type="button" id="nextBtn">Next →</button>
+  </div>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  const counter = document.getElementById("counter");
+  let index = 0;
+
+  function show(next) {
+    index = Math.max(0, Math.min(slides.length - 1, next));
+    slides.forEach((el, i) => el.classList.toggle("active", i === index));
+    counter.textContent = `Slide ${index + 1} / ${slides.length} · Episode 1: Hello Cargo`;
+    history.replaceState(null, "", `#${index + 1}`);
+  }
+
+  function fromHash() {
+    const num = parseInt(location.hash.replace("#", ""), 10);
+    if (!Number.isNaN(num) && num >= 1 && num <= slides.length) {
+      show(num - 1);
+    }
+  }
+
+  document.getElementById("prevBtn").addEventListener("click", () => show(index - 1));
+  document.getElementById("nextBtn").addEventListener("click", () => show(index + 1));
+
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight" || event.key === " " || event.key === "PageDown") {
+      event.preventDefault();
+      show(index + 1);
+    } else if (event.key === "ArrowLeft" || event.key === "Backspace" || event.key === "PageUp") {
+      event.preventDefault();
+      show(index - 1);
+    } else if (event.key === "Home") {
+      show(0);
+    } else if (event.key === "End") {
+      show(slides.length - 1);
+    }
+  });
+
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+</script>
+</body>
+</html>
