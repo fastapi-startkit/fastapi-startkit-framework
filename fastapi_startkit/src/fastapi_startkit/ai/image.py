@@ -202,22 +202,30 @@ class Image:
             return default_image
         return "openai"
 
-    def _resolve_model(self) -> str:
-        if self._model:
-            return self._model
-        ai_config = self._get_ai_config()
-        provider_name = self._resolve_provider_name(ai_config)
+    @staticmethod
+    def _configured_default_image_model(ai_config: Any, provider_name: str) -> str | None:
         providers = _read(ai_config, "providers")
         provider_cfg = _read(providers, provider_name)
         models = _read(provider_cfg, "models")
         default_model = _read(models, "default_image")
         if isinstance(default_model, str) and default_model:
             return default_model
-        if provider_name == "meta":
-            return "muse-image-1.0"
-        if provider_name == "google":
-            return "imagen-3.0-generate-002"
-        return "dall-e-3"
+        return None
+
+    def _resolve_model(self) -> str:
+        if self._model:
+            return self._model
+        ai_config = self._get_ai_config()
+        provider_name = self._resolve_provider_name(ai_config)
+        default_model = self._configured_default_image_model(ai_config, provider_name)
+        if default_model:
+            return default_model
+        from .config.ai import AIConfig  # noqa: PLC0415
+
+        fallback_model = self._configured_default_image_model(AIConfig(), provider_name)
+        if fallback_model:
+            return fallback_model
+        return ""
 
     def _resolve_provider(self) -> "ImageFactory":
         from .image_factory import (  # noqa: PLC0415

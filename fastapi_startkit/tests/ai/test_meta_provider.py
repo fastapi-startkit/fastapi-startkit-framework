@@ -305,3 +305,88 @@ async def test_image_openai_default_remains_backwards_compatible(meta_ai_config)
 
     assert result.data == b"openai-png"
     assert client.images.generate.call_args.kwargs["model"] == "dall-e-3"
+
+
+def test_image_resolve_model_prefers_explicit_model_override(meta_ai_config):
+    assert Image.of("test").provider("meta").model("custom-muse")._resolve_model() == "custom-muse"
+    assert Image.of("test").provider("openai").model("gpt-image-1")._resolve_model() == "gpt-image-1"
+
+
+@pytest.mark.parametrize(
+    ("provider_name", "custom_model"),
+    [
+        ("meta", "muse-image-custom"),
+        ("openai", "gpt-image-1"),
+        ("google", "imagen-4.0-generate-001"),
+    ],
+)
+def test_image_resolve_model_uses_booted_config_default_image(meta_ai_config, provider_name, custom_model):
+    meta_ai_config.providers[provider_name].models["default_image"] = custom_model
+    app().make("config").set("ai", meta_ai_config)
+
+    assert Image.of("test").provider(provider_name)._resolve_model() == custom_model
+
+
+@pytest.mark.parametrize(
+    ("provider_name", "expected_model"),
+    [
+        ("meta", "muse-image-1.0"),
+        ("google", "imagen-3.0-generate-002"),
+        ("openai", "dall-e-3"),
+    ],
+)
+def test_image_resolve_model_falls_back_to_aiconfig_when_unbooted(provider_name, expected_model):
+    with patch("fastapi_startkit.ai.image.Config") as mock_config:
+        mock_config.get.return_value = None
+        assert Image.of("test").provider(provider_name)._resolve_model() == expected_model
+
+    with patch("fastapi_startkit.ai.image.Config") as mock_config:
+        mock_config.get.side_effect = RuntimeError("not booted")
+        assert Image.of("test").provider(provider_name)._resolve_model() == expected_model
+
+
+@pytest.mark.parametrize(
+    ("provider_name", "expected_model"),
+    [
+        ("meta", "muse-image-1.0"),
+        ("google", "imagen-3.0-generate-002"),
+        ("openai", "dall-e-3"),
+    ],
+)
+def test_image_resolve_model_falls_back_to_aiconfig_when_provider_missing_default_image(
+    meta_ai_config, provider_name, expected_model
+):
+    meta_ai_config.providers[provider_name].models.pop("default_image", None)
+    app().make("config").set("ai", meta_ai_config)
+
+    assert Image.of("test").provider(provider_name)._resolve_model() == expected_model
+
+
+@pytest.mark.parametrize("provider_name", ["stability", "anthropic"])
+def test_image_resolve_model_returns_empty_for_provider_without_default_image(meta_ai_config, provider_name):
+    assert Image.of("test").provider(provider_name)._resolve_model() == ""
+
+
+async def test_image_provider_meta_explicit_model_flows_to_edit(meta_ai_config):
+    doc = Document(content=b"orig", name="photo.png")
+    mock_response = MagicMock()
+    mock_response.raise_for_status = MagicMock()
+    mock_response.json.return_value = {
+        "data": [{"b64_json": base64.b64encode(b"edited").decode("ascii")}]
+    }
+    mock_client = MagicMock()
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    with patch("httpx.AsyncClient", return_value=mock_client):
+        result = (
+            await Image.of("Make brighter")
+            .provider("meta")
+            .model("muse-image-2.0")
+            .attachments([doc])
+            .generate()
+        )
+
+    assert result.data == b"edited"
+    assert mock_client.post.call_args.kwargs["json"]["model"] == "muse-image-2.0"
