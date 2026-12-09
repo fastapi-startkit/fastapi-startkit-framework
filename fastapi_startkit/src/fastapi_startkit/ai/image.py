@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from typing import TYPE_CHECKING, Optional
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, Optional
+
+from dotty_dict import Dotty
 
 if TYPE_CHECKING:
     from .document import Document
@@ -19,6 +22,14 @@ try:
     from fastapi_startkit import Config
 except Exception:  # pragma: no cover
     Config = None  # type: ignore[assignment,misc]
+
+
+def _read(obj: Any, key: str, default: Any = None) -> Any:
+    if obj is None:
+        return default
+    if isinstance(obj, (Mapping, Dotty)):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
 
 
 class ImageResponse:
@@ -113,7 +124,8 @@ class Image:
         self._prompt = prompt
         self._attachments: list[Document] = []
         self._size: str = self._SQUARE_SIZE
-        self._model: str = "dall-e-3"
+        self._model: str | None = None
+        self._provider: str | None = None
         self._quality: str = "standard"
 
     @classmethod
@@ -142,8 +154,11 @@ class Image:
         return self
 
     def model(self, name: str) -> "Image":
-        """Override the model (default: ``dall-e-3``)."""
         self._model = name
+        return self
+
+    def provider(self, name: str) -> "Image":
+        self._provider = name
         return self
 
     def quality(self, q: str) -> "Image":
@@ -165,43 +180,86 @@ class Image:
             image_bytes = await provider.generate(
                 prompt=self._prompt,
                 size=self._size,
-                model=self._model,
+                model=self._resolve_model(),
                 quality=self._quality,
             )
 
         return ImageResponse(data=image_bytes, fmt="png")
 
+    def _get_ai_config(self) -> Any:
+        try:
+            return Config.get("ai") if Config is not None else None  # type: ignore[union-attr]
+        except Exception:
+            return None
+
+    def _resolve_provider_name(self, ai_config: Any = None) -> str:
+        if self._provider:
+            return self._provider
+        if ai_config is None:
+            ai_config = self._get_ai_config()
+        default_image = _read(ai_config, "default_image")
+        if isinstance(default_image, str) and default_image:
+            return default_image
+        return "openai"
+
+    def _resolve_model(self) -> str:
+        if self._model:
+            return self._model
+        ai_config = self._get_ai_config()
+        provider_name = self._resolve_provider_name(ai_config)
+        providers = _read(ai_config, "providers")
+        provider_cfg = _read(providers, provider_name)
+        models = _read(provider_cfg, "models")
+        default_model = _read(models, "default_image")
+        if isinstance(default_model, str) and default_model:
+            return default_model
+        if provider_name == "meta":
+            return "muse-image-1.0"
+        if provider_name == "google":
+            return "imagen-3.0-generate-002"
+        return "dall-e-3"
+
     def _resolve_provider(self) -> "ImageFactory":
         from .image_factory import (  # noqa: PLC0415
             GoogleImageFactory,
+            MetaImageFactory,
             OpenAIImageFactory,
             StabilityImageFactory,
         )
 
-        provider_name = "openai"
+        ai_config = self._get_ai_config()
+        provider_name = self._resolve_provider_name(ai_config)
         api_key: Optional[str] = None
         base_url: Optional[str] = None
         google_key: Optional[str] = None
+        meta_key: Optional[str] = None
+        meta_url: Optional[str] = None
 
-        try:
-            ai_config = Config.get("ai") if Config is not None else None  # type: ignore[union-attr]
-            if ai_config is None:
-                raise RuntimeError("Config not available")
-            provider_name = ai_config.default_image
-            openai_cfg = ai_config.providers.get("openai")
-            if openai_cfg:
-                api_key = openai_cfg.key or None
-                base_url = openai_cfg.url or None
-            google_cfg = ai_config.providers.get("google")
-            if google_cfg:
-                google_key = google_cfg.key or None
-        except Exception:
-            pass
+        providers = _read(ai_config, "providers")
+        openai_cfg = _read(providers, "openai")
+        if openai_cfg is not None:
+            api_key = _read(openai_cfg, "key") or None
+            base_url = _read(openai_cfg, "url") or None
+        google_cfg = _read(providers, "google")
+        if google_cfg is not None:
+            google_key = _read(google_cfg, "key") or None
+        meta_cfg = _read(providers, "meta")
+        if meta_cfg is not None:
+            meta_key = _read(meta_cfg, "key") or None
+            meta_url = _read(meta_cfg, "url") or None
 
         if provider_name == "openai":
             return OpenAIImageFactory(api_key=api_key, base_url=base_url)
         if provider_name == "google":
             return GoogleImageFactory(api_key=google_key)
+        if provider_name == "meta":
+            return MetaImageFactory(
+                api_key=meta_key,
+                base_url=meta_url,
+                default_model=self._resolve_model(),
+            )
         if provider_name == "stability":
             return StabilityImageFactory()
-        raise ValueError(f"Unknown image provider: {provider_name!r}. Use 'openai', 'google', or 'stability'.")
+        raise ValueError(
+            f"Unknown image provider: {provider_name!r}. Use 'openai', 'google', 'meta', or 'stability'."
+        )

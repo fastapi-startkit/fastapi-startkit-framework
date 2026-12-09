@@ -157,3 +157,46 @@ class StabilityImageFactory(ImageFactory):
 
     async def edit(self, prompt: str, image_bytes: bytes, size: str) -> bytes:
         raise NotImplementedError("StabilityImageFactory is not yet implemented")
+
+
+class MetaImageFactory(ImageFactory):
+    def __init__(
+        self,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        default_model: str = "muse-image-1.0",
+    ):
+        self._api_key = api_key
+        self._base_url = base_url or "https://api.meta.ai/v1"
+        self._default_model = default_model
+
+    async def generate(self, prompt: str, size: str, model: str, quality: str) -> bytes:
+        from openai import AsyncOpenAI  # noqa: PLC0415  # pyright: ignore[reportMissingImports]
+
+        client = AsyncOpenAI(api_key=self._api_key, base_url=self._base_url)
+        response = await client.images.generate(
+            model=model,
+            prompt=prompt,
+            size=size,
+            n=1,
+            response_format="b64_json",
+        )
+        return base64.b64decode(response.data[0].b64_json)
+
+    async def edit(self, prompt: str, image_bytes: bytes, size: str, model: str | None = None) -> bytes:
+        import httpx  # noqa: PLC0415
+
+        encoded = base64.b64encode(image_bytes).decode("ascii")
+        endpoint = f"{self._base_url.rstrip('/')}/images/edits"
+        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
+        payload = {
+            "model": model or self._default_model,
+            "prompt": prompt,
+            "images": [{"image_url": f"data:image/png;base64,{encoded}"}],
+            "n": 1,
+        }
+        async with httpx.AsyncClient() as client:
+            response = await client.post(endpoint, headers=headers, json=payload)
+            response.raise_for_status()
+            data = response.json()
+        return base64.b64decode(data["data"][0]["b64_json"])
