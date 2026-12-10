@@ -23,8 +23,10 @@ def model(name: str = ""):
     return decorator
 
 
-def max_steps(n: int = 10):
-    """Maximum agentic loop iterations before stopping."""
+def max_steps(n: int = 1):
+    """Maximum model calls per turn. Tool results, including tool errors, are fed back to the model until it
+    replies without calling a tool. A turn that hits the cap right after a tool call ends on that tool's output,
+    with no final model reply."""
 
     def decorator(cls):
         cls.max_steps = n
@@ -44,7 +46,7 @@ def max_tokens(n: int = 4096):
 
 
 def timeout(seconds: float = 30.0):
-    """Request timeout in seconds."""
+    """The HTTP timeout in seconds for each request the agent makes to the model."""
 
     def decorator(cls):
         cls.timeout = seconds

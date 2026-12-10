@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import inspect
+import logging
 import time
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, AsyncIterator
 from typing import TYPE_CHECKING, Any
 
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall, ToolMessage
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
 
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
     from .document import Document
 
 Message = BaseMessage | dict[str, Any]
+
+logger = logging.getLogger(__name__)
 
 
 def _as_text(content: Any) -> str:
@@ -258,8 +261,17 @@ class Runner(BaseRunner):
         self.last_response = {"messages": self._turn_messages(message)}
 
     async def _invoke(self, model: Runnable[Any, BaseMessage], messages: list[dict[str, Any]]) -> BaseMessage:
+        conversation: list[Message] = list(messages)
+        response = await self._invoke_step(model, conversation)
+        for _ in range(self.agent.max_steps - 1):
+            if not isinstance(response, ToolMessage):
+                break
+            response = await self._invoke_step(model, conversation)
+        return response
+
+    async def _invoke_step(self, model: Runnable[Any, BaseMessage], conversation: list[Message]) -> BaseMessage:
         started = time.perf_counter()
-        response: AIMessage = await model.ainvoke(list(messages))  # type: ignore[assignment]
+        response: AIMessage = await model.ainvoke(list(conversation))  # type: ignore[assignment]
         latency_ms = (time.perf_counter() - started) * 1000
         if isinstance(response, dict) and "parsed" in response:
             # Structured output: record the raw model turn so it lands on the
@@ -269,27 +281,41 @@ class Runner(BaseRunner):
                 self._record_ai_message(raw, latency_ms)
             return response  # type: ignore[return-value]
         self._record_ai_message(response, latency_ms)
-        if not response.tool_calls:
+        tool_messages = [*await self._run_tools(response.tool_calls), *self._answer_invalid_tool_calls(response)]
+        if not tool_messages:
             return response
-        return (await self._run_tools(response.tool_calls))[-1]
+        conversation.extend([response, *tool_messages])
+        return tool_messages[-1]
 
     async def _invoke_stream(
         self, model: Runnable[Any, BaseMessage], messages: list[dict[str, Any]]
     ) -> AsyncIterator[dict[str, Any]]:
         """Yield the same StandardStreamEvent dicts LangChain's astream_events
         produces: on_chat_model_(start|stream|end) for the model turn, then
-        on_tool_(start|end) around each tool execution."""
+        on_tool_(start|end) around each tool execution, repeated for every step
+        until the model stops calling tools or max_steps is reached."""
+        conversation: list[Message] = list(messages)
+        for _ in range(max(1, self.agent.max_steps)):
+            step_start = len(conversation)
+            async for event in self._invoke_stream_step(model, conversation):
+                yield event
+            if len(conversation) == step_start or not isinstance(conversation[-1], ToolMessage):
+                return
+
+    async def _invoke_stream_step(
+        self, model: Runnable[Any, BaseMessage], conversation: list[Message]
+    ) -> AsyncIterator[dict[str, Any]]:
         import uuid  # noqa: PLC0415
 
         started = time.perf_counter()
         run_id = str(uuid.uuid4())
         model_name = type(model).__name__
-        payload = {"messages": [list(messages)]}
+        payload = {"messages": [list(conversation)]}
         yield _stream_event("on_chat_model_start", model_name, run_id, {"input": payload})
 
         gathered: AIMessageChunk | None = None
         chunks: list[str] = []
-        async for chunk in model.astream(list(messages)):
+        async for chunk in model.astream(list(conversation)):
             if chunk.content:
                 chunks.append(_as_text(chunk.content))
             yield _stream_event("on_chat_model_stream", model_name, run_id, {"chunk": chunk})
@@ -300,24 +326,56 @@ class Runner(BaseRunner):
             return
         yield _stream_event("on_chat_model_end", model_name, run_id, {"output": gathered, "input": payload})
         self._record_ai_message(gathered, latency_ms, chunks=chunks)
-        if not gathered.tool_calls:
-            return
+        conversation.append(gathered)
         for call in gathered.tool_calls:
             tool_run_id = str(uuid.uuid4())
             yield _stream_event("on_tool_start", call["name"], tool_run_id, {"input": call.get("args", {})})
             message = await self._run_tool(call)
+            conversation.append(message)
             yield _stream_event("on_tool_end", call["name"], tool_run_id, {"output": message})
+        for answer in self._answer_invalid_tool_calls(gathered):
+            conversation.append(answer)
+            yield _stream_event("on_tool_end", answer.name or "", str(uuid.uuid4()), {"output": answer})
 
     async def _run_tools(self, tool_calls: list[ToolCall]) -> list[BaseMessage]:
         return [await self._run_tool(call) for call in tool_calls]
 
     async def _run_tool(self, call: ToolCall) -> BaseMessage:
+        started = time.perf_counter()
+        try:
+            message = await self._call_tool(call)
+        except Exception as error:
+            if not self._feeds_back_tool_results():
+                raise
+            logger.warning("Tool %r failed; returning the error to the model", call["name"], exc_info=True)
+            message = self._tool_error(call["name"], call.get("id"), str(error))
+        self._record_tool_message(call, message, (time.perf_counter() - started) * 1000)
+        return message
+
+    async def _call_tool(self, call: ToolCall) -> BaseMessage:
         tools: dict[str, BaseTool] = {tool.name: tool for tool in self.agent.tools()}
         try:
             selected = tools[call["name"]]
         except KeyError:
             raise ValueError(f"Agent has no tool named {call['name']!r}") from None
-        started = time.perf_counter()
-        message = await selected.ainvoke(call)
-        self._record_tool_message(call, message, (time.perf_counter() - started) * 1000)
-        return message
+        return await selected.ainvoke(call)
+
+    def _answer_invalid_tool_calls(self, message: BaseMessage) -> list[ToolMessage]:
+        if not self._feeds_back_tool_results():
+            return []
+        answers = []
+        for invalid in getattr(message, "invalid_tool_calls", None) or []:
+            answer = self._tool_error(
+                invalid.get("name") or "", invalid.get("id"), invalid.get("error") or "Invalid tool call arguments."
+            )
+            call = ToolCall(name=answer.name or "", args={}, id=invalid.get("id"), type="tool_call")
+            self._record_tool_message(call, answer, 0.0)
+            answers.append(answer)
+        return answers
+
+    def _feeds_back_tool_results(self) -> bool:
+        return self.agent.max_steps > 1
+
+    @staticmethod
+    def _tool_error(name: str, call_id: str | None, error: str) -> ToolMessage:
+        return ToolMessage(content=f"Error: {error}", name=name, tool_call_id=call_id or "", status="error")

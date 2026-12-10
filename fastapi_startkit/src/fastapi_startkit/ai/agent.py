@@ -32,7 +32,7 @@ class _hybridmethod(Generic[_R]):
 class Agent:
     provider: str | None = None
     model: str | None = None
-    max_steps: int = 10
+    max_steps: int = 1
     max_tokens: int = 4096
     timeout: float = 30.0
     top_p: float = 1.0
