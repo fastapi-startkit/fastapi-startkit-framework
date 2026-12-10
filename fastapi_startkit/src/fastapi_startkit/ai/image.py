@@ -120,18 +120,19 @@ class Image:
     _PORTRAIT_SIZE = "1024x1792"
     _SQUARE_SIZE = "1024x1024"
 
-    def __init__(self, prompt: str):
+    def __init__(self, prompt: str, config: Any = None):
         self._prompt = prompt
         self._attachments: list[Document] = []
         self._size: str = self._SQUARE_SIZE
         self._model: str | None = None
         self._provider: str | None = None
         self._quality: str = "standard"
+        self._config: Any = config
 
     @classmethod
-    def of(cls, prompt: str) -> "Image":
+    def of(cls, prompt: str, config: Any = None) -> "Image":
         """Create an :class:`Image` builder with the given prompt."""
-        return cls(prompt)
+        return cls(prompt, config=config)
 
     def attachments(self, docs: list) -> "Image":
         """Attach :class:`~fastapi_startkit.ai.Document` objects for an editing request."""
@@ -187,6 +188,8 @@ class Image:
         return ImageResponse(data=image_bytes, fmt="png")
 
     def _get_ai_config(self) -> Any:
+        if self._config is not None:
+            return self._config
         try:
             return Config.get("ai") if Config is not None else None  # type: ignore[union-attr]
         except Exception:

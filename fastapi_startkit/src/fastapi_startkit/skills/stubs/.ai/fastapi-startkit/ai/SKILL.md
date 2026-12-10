@@ -92,14 +92,14 @@ You can switch to any Muse model (`muse-wonder-1.0`, `muse-spark-1.1`, `muse-spa
 
 ## Image Generation & Editing
 
-`Image` resolves the active provider from `AI_DEFAULT_IMAGE_PROVIDER` or per-call via `.provider(name)`, and resolves the default image model from that provider's `models["default_image"]` (`muse-image-1.0` for `meta`).
+`Image` resolves the active provider from `AI_DEFAULT_IMAGE_PROVIDER` or per-call via `.provider(name)`, and resolves the default image model from that provider's `models["default_image"]` (`muse-image-1.0` for `meta`). Prefer direct `AIConfig` injection (`Image.of(..., config=ai_config)`) over facades when passing explicit configuration.
 
 ```python
-from fastapi_startkit.ai import Document, Image
+from fastapi_startkit.ai import AIConfig, Document, Image
 
 
-async def generate_banner():
-    image = await Image.of("A minimalist mountain sunrise").provider("meta").generate()
+async def generate_banner(ai_config: AIConfig):
+    image = await Image.of("A minimalist mountain sunrise", config=ai_config).provider("meta").generate()
     return await image.storePubliclyAs("banner.png")
 
 

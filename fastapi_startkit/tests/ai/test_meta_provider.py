@@ -378,3 +378,32 @@ async def test_image_provider_meta_explicit_model_flows_to_edit(meta_ai_config):
 
     assert result.data == b"edited"
     assert mock_client.post.call_args.kwargs["json"]["model"] == "muse-image-2.0"
+
+
+async def test_image_accepts_explicit_ai_config_without_config_facade():
+    ai_config = AIConfig(
+        default_image="meta",
+        providers={
+            "meta": MetaConfig(
+                key="direct-meta-key",
+                url="https://direct.meta.example/v1",
+                models={"default_image": "muse-image-direct"},
+            )
+        },
+    )
+    client = MagicMock()
+    client.images.generate = AsyncMock(return_value=_b64_image_response(b"direct-png"))
+    openai_mod = _openai_module(client)
+
+    with (
+        patch("fastapi_startkit.ai.image.Config", None),
+        patch.dict("sys.modules", {"openai": openai_mod}),
+    ):
+        result = await Image.of("Direct config", config=ai_config).generate()
+
+    assert result.data == b"direct-png"
+    openai_mod.AsyncOpenAI.assert_called_once_with(
+        api_key="direct-meta-key",
+        base_url="https://direct.meta.example/v1",
+    )
+    assert client.images.generate.call_args.kwargs["model"] == "muse-image-direct"
