@@ -8,6 +8,7 @@ from fastapi_startkit.ai import (
     BedrockConfig,
     ElevenLabsConfig,
     GoogleConfig,
+    MetaConfig,
     OllamaConfig,
     OpenAIConfig,
 )
@@ -31,5 +32,6 @@ class AIConfig(Config):
             "elevenlabs": ElevenLabsConfig(),
             "bedrock": BedrockConfig(),
             "ollama": OllamaConfig(),
+            "meta": MetaConfig(),
         }
     )

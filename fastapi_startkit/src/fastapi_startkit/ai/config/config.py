@@ -111,3 +111,18 @@ class OllamaConfig(Config):
             "default_embeddings": "nomic-embed-text",
         }
     )
+
+
+@dataclass
+class MetaConfig(Config):
+    driver: str = "openai-compatible"
+    key: str = field(default_factory=lambda: os.getenv("META_API_KEY") or os.getenv("MODEL_API_KEY") or "")
+    url: str = env("META_BASE_URL", "https://api.meta.ai/v1")
+
+    models: dict[str, str] = field(
+        default_factory=lambda: {
+            "default": "muse-spark-1.3",
+            "default_image": "muse-image-1.0",
+            "default_transcribe": "muse-voice-transcribe-1.0",
+        }
+    )

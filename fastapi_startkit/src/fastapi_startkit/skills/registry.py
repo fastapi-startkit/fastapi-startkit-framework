@@ -38,6 +38,9 @@ class SkillRegistry:
         "inertia": [
             ".ai/fastapi-startkit/inertia/SKILL.md",
         ],
+        "ai": [
+            ".ai/fastapi-startkit/ai/SKILL.md",
+        ],
     }
 
     def __init__(self, app: "Application") -> None:

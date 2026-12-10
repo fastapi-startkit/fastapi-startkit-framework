@@ -48,7 +48,7 @@ def is_depends(node: ast.expr | None) -> bool:
 
 
 def test_stub_files_are_discovered():
-    assert {path.parent.name for path in STUB_FILES} >= {"fastapi", "inertia", "database"}
+    assert {path.parent.name for path in STUB_FILES} >= {"fastapi", "inertia", "database", "ai"}
 
 
 @pytest.mark.parametrize("path", STUB_FILES, ids=lambda p: p.parent.name)
