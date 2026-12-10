@@ -268,6 +268,4 @@ class Image:
             )
         if provider_name == "stability":
             return StabilityImageFactory()
-        raise ValueError(
-            f"Unknown image provider: {provider_name!r}. Use 'openai', 'google', 'meta', or 'stability'."
-        )
+        raise ValueError(f"Unknown image provider: {provider_name!r}. Use 'openai', 'google', 'meta', or 'stability'.")

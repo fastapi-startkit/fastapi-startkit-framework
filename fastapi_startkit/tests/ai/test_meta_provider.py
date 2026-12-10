@@ -201,9 +201,7 @@ async def test_meta_image_factory_edit_posts_json_data_uri_payload():
 
     mock_response = MagicMock()
     mock_response.raise_for_status = MagicMock()
-    mock_response.json.return_value = {
-        "data": [{"b64_json": base64.b64encode(edited_bytes).decode("ascii")}]
-    }
+    mock_response.json.return_value = {"data": [{"b64_json": base64.b64encode(edited_bytes).decode("ascii")}]}
 
     mock_client = MagicMock()
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
@@ -277,9 +275,7 @@ async def test_image_provider_meta_with_attachment_calls_edit(meta_ai_config):
     doc = Document(content=b"orig", name="photo.png")
     mock_response = MagicMock()
     mock_response.raise_for_status = MagicMock()
-    mock_response.json.return_value = {
-        "data": [{"b64_json": base64.b64encode(b"edited").decode("ascii")}]
-    }
+    mock_response.json.return_value = {"data": [{"b64_json": base64.b64encode(b"edited").decode("ascii")}]}
     mock_client = MagicMock()
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
@@ -371,22 +367,14 @@ async def test_image_provider_meta_explicit_model_flows_to_edit(meta_ai_config):
     doc = Document(content=b"orig", name="photo.png")
     mock_response = MagicMock()
     mock_response.raise_for_status = MagicMock()
-    mock_response.json.return_value = {
-        "data": [{"b64_json": base64.b64encode(b"edited").decode("ascii")}]
-    }
+    mock_response.json.return_value = {"data": [{"b64_json": base64.b64encode(b"edited").decode("ascii")}]}
     mock_client = MagicMock()
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
     mock_client.post = AsyncMock(return_value=mock_response)
 
     with patch("httpx.AsyncClient", return_value=mock_client):
-        result = (
-            await Image.of("Make brighter")
-            .provider("meta")
-            .model("muse-image-2.0")
-            .attachments([doc])
-            .generate()
-        )
+        result = await Image.of("Make brighter").provider("meta").model("muse-image-2.0").attachments([doc]).generate()
 
     assert result.data == b"edited"
     assert mock_client.post.call_args.kwargs["json"]["model"] == "muse-image-2.0"
