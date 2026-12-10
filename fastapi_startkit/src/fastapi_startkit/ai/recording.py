@@ -62,6 +62,7 @@ def ai(
     uses: dict | None = None,
     response_time: float = 0.0,
     chunks: list[str] | None = None,
+    invalid_tool_calls: list[dict[str, Any]] | None = None,
 ) -> dict:
     """Build an ``ai`` transcript entry (a model turn: answer and/or tool calls)."""
     entry: dict[str, Any] = {"type": "ai"}
@@ -69,6 +70,8 @@ def ai(
         entry["content"] = content
     if tool_calls:
         entry["tool_calls"] = tool_calls
+    if invalid_tool_calls:
+        entry["invalid_tool_calls"] = invalid_tool_calls
     entry["uses"] = uses or {}
     entry["response_time"] = response_time
     if chunks is not None:
@@ -117,6 +120,7 @@ def entries_from_messages(messages: list[BaseMessage]) -> list[dict]:
                     tool_calls=list(getattr(message, "tool_calls", None) or []),
                     uses=uses_from_usage_metadata(getattr(message, "usage_metadata", None)),
                     response_time=response_time,
+                    invalid_tool_calls=list(getattr(message, "invalid_tool_calls", None) or []),
                 )
             )
         elif kind == "tool":
@@ -139,6 +143,7 @@ def messages_from_transcript(transcript: list[dict]) -> list[BaseMessage]:
                 AIMessage(
                     content=entry.get("content", ""),
                     tool_calls=entry.get("tool_calls") or [],
+                    invalid_tool_calls=entry.get("invalid_tool_calls") or [],
                     additional_kwargs={"response_time": entry.get("response_time", 0.0)},
                     usage_metadata=usage_metadata_from_uses(uses) if uses else None,
                 )

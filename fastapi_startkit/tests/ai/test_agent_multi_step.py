@@ -6,7 +6,7 @@ import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall, ToolMessage
 from langchain_core.outputs import ChatGenerationChunk
-from langchain_core.tools import tool
+from langchain_core.tools import ToolException, tool
 from pydantic import Field
 
 from fastapi_startkit.ai import AIConfig, VercelDataProtocol, max_steps
@@ -50,7 +50,13 @@ def lookup_salary(role: str) -> str:
 @tool
 def broken_lookup(role: str) -> str:
     """Look up a role, but the backing service is down."""
-    raise RuntimeError("salary service unavailable")
+    raise RuntimeError("connection to postgres://admin:s3cret@db failed")
+
+
+@tool
+def picky_lookup(role: str) -> str:
+    """Look up a role, rejecting ones it does not know."""
+    raise ToolException(f"Unknown role {role!r}; try 'python'.")
 
 
 def calls(*specs: tuple[str, str, dict[str, Any]]) -> AIMessage:
@@ -64,6 +70,15 @@ def salary_call(call_id: str, role: str = "python") -> AIMessage:
     return calls(("lookup_salary", call_id, {"role": role}))
 
 
+def malformed_message(call_id: str) -> AIMessage:
+    return AIMessage(
+        content="",
+        invalid_tool_calls=[
+            {"name": "lookup_salary", "args": '{"role": }', "id": call_id, "error": None, "type": "invalid_tool_call"}
+        ],
+    )
+
+
 def malformed_call(call_id: str) -> AIMessageChunk:
     return AIMessageChunk(
         content="",
@@ -74,7 +89,7 @@ def malformed_call(call_id: str) -> AIMessageChunk:
 @max_steps(3)
 class SalaryAgent(Agent):
     def tools(self):
-        return [lookup_salary, broken_lookup]
+        return [lookup_salary, broken_lookup, picky_lookup]
 
 
 class SingleStepSalaryAgent(Agent):
@@ -162,7 +177,7 @@ class TestAgentMultiStep(unittest.IsolatedAsyncioTestCase):
         error = model.seen[1][-1]
         self.assertIsInstance(error, ToolMessage)
         self.assertEqual((error.tool_call_id, error.status), ("b1", "error"))
-        self.assertIn("salary service unavailable", error.content)
+        self.assertEqual(error.content, "Error: tool 'broken_lookup' failed.")
         self.assertEqual(parts[-2:], [{"type": "finish"}, "[DONE]"])
 
     async def test_stream_feeds_unknown_tool_names_back_as_error_results(self):
@@ -250,3 +265,47 @@ class TestAgentMultiStep(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(ai_state.text(result), "It is down.")
         self.assertEqual(model.seen[1][-1].status, "error")
+
+    async def test_stream_never_sends_unexpected_exception_text(self):
+        model = self.fake(
+            SalaryAgent, [calls(("broken_lookup", "b1", {"role": "python"})), AIMessage(content="It is down.")]
+        )
+
+        body = "".join([frame async for frame in VercelDataProtocol().encode(SalaryAgent().stream("salary?"))])
+
+        self.assertNotIn("s3cret", body)
+        self.assertNotIn("postgres://", body)
+        self.assertNotIn("s3cret", str(model.seen[1]))
+        self.assertIn("tool 'broken_lookup' failed.", body)
+
+    async def test_tool_exceptions_meant_for_the_model_keep_their_message(self):
+        model = self.fake(
+            SalaryAgent, [calls(("picky_lookup", "k1", {"role": "cobol"})), AIMessage(content="Trying python.")]
+        )
+
+        [event async for event in SalaryAgent().stream("salary?")]
+
+        self.assertEqual(model.seen[1][-1].content, "Error: Unknown role 'cobol'; try 'python'.")
+
+    async def test_prompt_tool_events_match_a_malformed_call_by_id(self):
+        self.fake(SalaryAgent, [malformed_message("x1"), salary_call("c2"), AIMessage(content="About 120k.")])
+
+        result = await SalaryAgent().prompt("salary?")
+
+        events = ai_state.tool_events(result)
+        self.assertEqual(
+            [(event["id"], event["name"]) for event in events], [("x1", "lookup_salary"), ("c2", "lookup_salary")]
+        )
+        self.assertEqual(events[1]["content"], "python: 120k")
+        self.assertTrue(events[0]["content"].startswith("Error:"))
+
+    async def test_transcript_records_the_malformed_call_and_its_answer(self):
+        self.fake(SalaryAgent, [malformed_message("x1"), AIMessage(content="Retrying.")])
+        runner = SalaryAgent().runner()
+
+        await runner.run("salary?")
+
+        entries = runner._transcript
+        self.assertEqual([entry["type"] for entry in entries], ["ai", "tool_response", "ai"])
+        self.assertEqual([call["id"] for call in entries[0]["invalid_tool_calls"]], ["x1"])
+        self.assertTrue(entries[1]["content"].startswith("Error:"))

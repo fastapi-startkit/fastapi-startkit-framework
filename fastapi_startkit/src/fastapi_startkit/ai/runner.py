@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall, ToolMessage
 from langchain_core.runnables import Runnable
-from langchain_core.tools import BaseTool
+from langchain_core.tools import BaseTool, ToolException
 
 from . import recording
 from .pipeline import Response, build_pipeline
@@ -59,10 +59,16 @@ class BaseRunner(ABC):
     ) -> None:
         content = message.content if isinstance(message.content, str) else str(message.content)
         tool_calls = list(getattr(message, "tool_calls", None) or [])
+        invalid_tool_calls = list(getattr(message, "invalid_tool_calls", None) or [])
         uses = recording.uses_from_usage_metadata(getattr(message, "usage_metadata", None))
         self._transcript.append(
             recording.ai(
-                content=content, tool_calls=tool_calls, uses=uses, response_time=response_time_ms, chunks=chunks
+                content=content,
+                tool_calls=tool_calls,
+                uses=uses,
+                response_time=response_time_ms,
+                chunks=chunks,
+                invalid_tool_calls=invalid_tool_calls,
             )
         )
         if tool_calls:
@@ -100,6 +106,7 @@ class BaseRunner(ABC):
                     AIMessage(
                         content=entry.get("content", ""),
                         tool_calls=entry.get("tool_calls") or [],
+                        invalid_tool_calls=entry.get("invalid_tool_calls") or [],
                         additional_kwargs={"response_time": entry.get("response_time", 0.0)},
                         usage_metadata={
                             "input_tokens": uses.get("input_token", 0),
@@ -342,23 +349,27 @@ class Runner(BaseRunner):
 
     async def _run_tool(self, call: ToolCall) -> BaseMessage:
         started = time.perf_counter()
-        try:
-            message = await self._call_tool(call)
-        except Exception as error:
+        name = call["name"]
+        tools: dict[str, BaseTool] = {tool.name: tool for tool in self.agent.tools()}
+        selected = tools.get(name)
+        if selected is None:
             if not self._feeds_back_tool_results():
-                raise
-            logger.warning("Tool %r failed; returning the error to the model", call["name"], exc_info=True)
-            message = self._tool_error(call["name"], call.get("id"), str(error))
+                raise ValueError(f"Agent has no tool named {name!r}")
+            message = self._tool_error(name, call.get("id"), f"Agent has no tool named {name!r}")
+        else:
+            try:
+                message = await selected.ainvoke(call)
+            except Exception as error:
+                if not self._feeds_back_tool_results():
+                    raise
+                logger.warning("Tool %r failed; returning a generic error to the model", name, exc_info=True)
+                message = self._tool_error(name, call.get("id"), self._model_facing_error(name, error))
         self._record_tool_message(call, message, (time.perf_counter() - started) * 1000)
         return message
 
-    async def _call_tool(self, call: ToolCall) -> BaseMessage:
-        tools: dict[str, BaseTool] = {tool.name: tool for tool in self.agent.tools()}
-        try:
-            selected = tools[call["name"]]
-        except KeyError:
-            raise ValueError(f"Agent has no tool named {call['name']!r}") from None
-        return await selected.ainvoke(call)
+    @staticmethod
+    def _model_facing_error(name: str, error: Exception) -> str:
+        return str(error) if isinstance(error, ToolException) else f"tool {name!r} failed."
 
     def _answer_invalid_tool_calls(self, message: BaseMessage) -> list[ToolMessage]:
         if not self._feeds_back_tool_results():

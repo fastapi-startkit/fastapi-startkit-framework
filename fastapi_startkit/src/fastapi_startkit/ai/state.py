@@ -32,11 +32,16 @@ def tool_calls(state: dict | None) -> list[dict]:
     return [call for m in messages(state) if m.type == "ai" for call in (getattr(m, "tool_calls", None) or [])]
 
 
+def invalid_tool_calls(state: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Tool calls the model sent with unparseable arguments, across the turn's AI messages."""
+    return [call for m in messages(state) if m.type == "ai" for call in (getattr(m, "invalid_tool_calls", None) or [])]
+
+
 def tool_events(state: dict | None) -> list[dict]:
     """Each executed tool as {name, args, id, content, content_type, response_time} —
     the requested call joined with its ToolMessage result (by call id, falling
     back to order for replayed turns that don't store ids)."""
-    pending = list(tool_calls(state))
+    pending = [*tool_calls(state), *invalid_tool_calls(state)]
     events: list[dict] = []
     for m in messages(state):
         if m.type != "tool":
