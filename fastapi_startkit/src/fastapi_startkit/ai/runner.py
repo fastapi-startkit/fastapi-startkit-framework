@@ -261,10 +261,11 @@ class Runner(BaseRunner):
 
     async def _invoke(self, model: Runnable[Any, BaseMessage], messages: list[dict[str, Any]]) -> BaseMessage:
         conversation: list[Message] = list(messages)
-        for _ in range(max(1, self.agent.max_steps)):
-            response = await self._invoke_step(model, conversation)
+        response = await self._invoke_step(model, conversation)
+        for _ in range(self.agent.max_steps - 1):
             if not isinstance(response, ToolMessage):
-                return response
+                break
+            response = await self._invoke_step(model, conversation)
         return response
 
     async def _invoke_step(self, model: Runnable[Any, BaseMessage], conversation: list[Message]) -> BaseMessage:
