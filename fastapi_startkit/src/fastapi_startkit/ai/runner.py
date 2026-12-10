@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import inspect
 import time
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, AsyncIterator
 from typing import TYPE_CHECKING, Any
 
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall, ToolMessage
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
 
@@ -199,10 +200,10 @@ class Runner(BaseRunner):
         provider_options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         self._reset_capture()
-        messages = await self._build_messages(message, attachments)
-        model = self._build_model(model, provider_options)
-
-        parsed = await self._run_pipeline(model, messages)
+        async with asyncio.timeout(self.agent.turn_timeout):
+            messages = await self._build_messages(message, attachments)
+            model = self._build_model(model, provider_options)
+            parsed = await self._run_pipeline(model, messages)
         state: dict[str, Any] = {"messages": self._turn_messages(message)}
         if parsed is not None:
             state["structured_response"] = parsed
@@ -241,25 +242,34 @@ class Runner(BaseRunner):
         provider_options: dict[str, Any] | None = None,
     ) -> AsyncGenerator[dict[str, Any], None]:
         self._reset_capture()
-        messages = await self._build_messages(message)
-        chat_model = self._build_model(model, provider_options)
-        chain = list(self.agent.middleware())
+        async with asyncio.timeout(self.agent.turn_timeout):
+            messages = await self._build_messages(message)
+            chat_model = self._build_model(model, provider_options)
+            chain = list(self.agent.middleware())
 
-        def core(m: Any) -> Response:
-            return Response(lambda: self._invoke_stream(m, messages))
+            def core(m: Any) -> Response:
+                return Response(lambda: self._invoke_stream(m, messages))
 
-        pipeline = build_pipeline(chain, core) if chain else core
+            pipeline = build_pipeline(chain, core) if chain else core
 
-        async for chunk in pipeline(chat_model):
-            yield chunk
+            async for chunk in pipeline(chat_model):
+                yield chunk
 
         # Expose the same structured turn a buffered prompt() returns, so the
         # record-and-replay harness can persist streamed runs identically.
         self.last_response = {"messages": self._turn_messages(message)}
 
     async def _invoke(self, model: Runnable[Any, BaseMessage], messages: list[dict[str, Any]]) -> BaseMessage:
+        conversation: list[Message] = list(messages)
+        for _ in range(max(1, self.agent.max_steps)):
+            response = await self._invoke_step(model, conversation)
+            if not isinstance(response, ToolMessage):
+                return response
+        return response
+
+    async def _invoke_step(self, model: Runnable[Any, BaseMessage], conversation: list[Message]) -> BaseMessage:
         started = time.perf_counter()
-        response: AIMessage = await model.ainvoke(list(messages))  # type: ignore[assignment]
+        response: AIMessage = await model.ainvoke(list(conversation))  # type: ignore[assignment]
         latency_ms = (time.perf_counter() - started) * 1000
         if isinstance(response, dict) and "parsed" in response:
             # Structured output: record the raw model turn so it lands on the
@@ -271,25 +281,39 @@ class Runner(BaseRunner):
         self._record_ai_message(response, latency_ms)
         if not response.tool_calls:
             return response
-        return (await self._run_tools(response.tool_calls))[-1]
+        tool_messages = await self._run_tools(response.tool_calls)
+        conversation.extend([response, *tool_messages])
+        return tool_messages[-1]
 
     async def _invoke_stream(
         self, model: Runnable[Any, BaseMessage], messages: list[dict[str, Any]]
     ) -> AsyncIterator[dict[str, Any]]:
         """Yield the same StandardStreamEvent dicts LangChain's astream_events
         produces: on_chat_model_(start|stream|end) for the model turn, then
-        on_tool_(start|end) around each tool execution."""
+        on_tool_(start|end) around each tool execution, repeated for every step
+        until the model stops calling tools or max_steps is reached."""
+        conversation: list[Message] = list(messages)
+        for _ in range(max(1, self.agent.max_steps)):
+            step_start = len(conversation)
+            async for event in self._invoke_stream_step(model, conversation):
+                yield event
+            if len(conversation) == step_start or not isinstance(conversation[-1], ToolMessage):
+                return
+
+    async def _invoke_stream_step(
+        self, model: Runnable[Any, BaseMessage], conversation: list[Message]
+    ) -> AsyncIterator[dict[str, Any]]:
         import uuid  # noqa: PLC0415
 
         started = time.perf_counter()
         run_id = str(uuid.uuid4())
         model_name = type(model).__name__
-        payload = {"messages": [list(messages)]}
+        payload = {"messages": [list(conversation)]}
         yield _stream_event("on_chat_model_start", model_name, run_id, {"input": payload})
 
         gathered: AIMessageChunk | None = None
         chunks: list[str] = []
-        async for chunk in model.astream(list(messages)):
+        async for chunk in model.astream(list(conversation)):
             if chunk.content:
                 chunks.append(_as_text(chunk.content))
             yield _stream_event("on_chat_model_stream", model_name, run_id, {"chunk": chunk})
@@ -300,12 +324,12 @@ class Runner(BaseRunner):
             return
         yield _stream_event("on_chat_model_end", model_name, run_id, {"output": gathered, "input": payload})
         self._record_ai_message(gathered, latency_ms, chunks=chunks)
-        if not gathered.tool_calls:
-            return
+        conversation.append(gathered)
         for call in gathered.tool_calls:
             tool_run_id = str(uuid.uuid4())
             yield _stream_event("on_tool_start", call["name"], tool_run_id, {"input": call.get("args", {})})
             message = await self._run_tool(call)
+            conversation.append(message)
             yield _stream_event("on_tool_end", call["name"], tool_run_id, {"output": message})
 
     async def _run_tools(self, tool_calls: list[ToolCall]) -> list[BaseMessage]:

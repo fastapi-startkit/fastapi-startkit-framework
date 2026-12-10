@@ -4,6 +4,10 @@
 
 ### Changed
 
+- `Agent.max_steps` is now enforced by `prompt()` and `stream()`. After the model calls tools, their results are sent back to the model, and the turn continues until the model replies without calling a tool or `max_steps` model calls have been made. In a stream, each model call is its own step (`start-step`/`finish-step` in the Vercel protocol). The default is now `1`, which keeps the previous single-call behaviour; set `@max_steps(n)` to opt in.
+
+- New `Agent.turn_timeout` and `@turn_timeout(seconds)` set a deadline for the whole turn across every step. When it expires, `prompt()` raises `TimeoutError` and `stream()` ends with an error part. The default `None` leaves turns unbounded, as before; `timeout` still applies to each model request.
+
 - **Breaking:** the MCP `Server.router()` rejects requests without an `id` unless the method is a `notifications/*` notification. They answer 400 with `-32600` and are not dispatched, so an id-less `tools/call` no longer runs the tool. Send an `id` on every request.
 
 - **Breaking:** an MCP tool whose `schema()` is a `FormRequest` now receives the validated instance in `handle`, not a JSON dump. Enums, dates, `model_fields_set` and request methods survive, and nothing is parsed twice. Read fields as attributes (`arguments.title`), or call `arguments.model_dump(mode="json", exclude_unset=True)` for the old dict. Tools without a `FormRequest` schema still receive the raw arguments. `Tool.handle` is typed `arguments: Any`.

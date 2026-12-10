@@ -23,8 +23,8 @@ def model(name: str = ""):
     return decorator
 
 
-def max_steps(n: int = 10):
-    """Maximum agentic loop iterations before stopping."""
+def max_steps(n: int = 1):
+    """Maximum model calls per turn; tool results are fed back to the model until it stops calling tools."""
 
     def decorator(cls):
         cls.max_steps = n
@@ -48,6 +48,14 @@ def timeout(seconds: float = 30.0):
 
     def decorator(cls):
         cls.timeout = seconds
+        return cls
+
+    return decorator
+
+
+def turn_timeout(seconds: float | None = None):
+    def decorator(cls):
+        cls.turn_timeout = seconds
         return cls
 
     return decorator
