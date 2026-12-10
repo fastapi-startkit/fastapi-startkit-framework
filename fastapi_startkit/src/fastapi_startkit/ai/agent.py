@@ -35,7 +35,6 @@ class Agent:
     max_steps: int = 1
     max_tokens: int = 4096
     timeout: float = 30.0
-    turn_timeout: float | None = None
     top_p: float = 1.0
     temperature: float | None = None
     tool_choice: str | None = None

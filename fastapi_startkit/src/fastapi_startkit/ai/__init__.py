@@ -13,7 +13,7 @@ from .config.config import (
     OpenAIConfig,
 )
 from .config.ai import AIConfig
-from .decorators import max_steps, max_tokens, model, provider, timeout, top_p, turn_timeout
+from .decorators import max_steps, max_tokens, model, provider, timeout, top_p
 from .document import Document
 from .embeddings import Embeddings, EmbeddingsFake, EmbeddingsPrompt, EmbeddingsResponse
 from .image import Image, ImageResponse
@@ -65,5 +65,4 @@ __all__ = [
     "provider",
     "timeout",
     "top_p",
-    "turn_timeout",
 ]

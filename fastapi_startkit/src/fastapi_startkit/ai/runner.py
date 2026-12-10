@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import asyncio
 import inspect
+import logging
 import time
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, AsyncIterator
@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from .document import Document
 
 Message = BaseMessage | dict[str, Any]
+
+logger = logging.getLogger(__name__)
 
 
 def _as_text(content: Any) -> str:
@@ -200,10 +202,10 @@ class Runner(BaseRunner):
         provider_options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         self._reset_capture()
-        async with asyncio.timeout(self.agent.turn_timeout):
-            messages = await self._build_messages(message, attachments)
-            model = self._build_model(model, provider_options)
-            parsed = await self._run_pipeline(model, messages)
+        messages = await self._build_messages(message, attachments)
+        model = self._build_model(model, provider_options)
+
+        parsed = await self._run_pipeline(model, messages)
         state: dict[str, Any] = {"messages": self._turn_messages(message)}
         if parsed is not None:
             state["structured_response"] = parsed
@@ -242,18 +244,17 @@ class Runner(BaseRunner):
         provider_options: dict[str, Any] | None = None,
     ) -> AsyncGenerator[dict[str, Any], None]:
         self._reset_capture()
-        async with asyncio.timeout(self.agent.turn_timeout):
-            messages = await self._build_messages(message)
-            chat_model = self._build_model(model, provider_options)
-            chain = list(self.agent.middleware())
+        messages = await self._build_messages(message)
+        chat_model = self._build_model(model, provider_options)
+        chain = list(self.agent.middleware())
 
-            def core(m: Any) -> Response:
-                return Response(lambda: self._invoke_stream(m, messages))
+        def core(m: Any) -> Response:
+            return Response(lambda: self._invoke_stream(m, messages))
 
-            pipeline = build_pipeline(chain, core) if chain else core
+        pipeline = build_pipeline(chain, core) if chain else core
 
-            async for chunk in pipeline(chat_model):
-                yield chunk
+        async for chunk in pipeline(chat_model):
+            yield chunk
 
         # Expose the same structured turn a buffered prompt() returns, so the
         # record-and-replay harness can persist streamed runs identically.
@@ -280,9 +281,9 @@ class Runner(BaseRunner):
                 self._record_ai_message(raw, latency_ms)
             return response  # type: ignore[return-value]
         self._record_ai_message(response, latency_ms)
-        if not response.tool_calls:
+        tool_messages = [*await self._run_tools(response.tool_calls), *self._answer_invalid_tool_calls(response)]
+        if not tool_messages:
             return response
-        tool_messages = await self._run_tools(response.tool_calls)
         conversation.extend([response, *tool_messages])
         return tool_messages[-1]
 
@@ -332,17 +333,49 @@ class Runner(BaseRunner):
             message = await self._run_tool(call)
             conversation.append(message)
             yield _stream_event("on_tool_end", call["name"], tool_run_id, {"output": message})
+        for answer in self._answer_invalid_tool_calls(gathered):
+            conversation.append(answer)
+            yield _stream_event("on_tool_end", answer.name or "", str(uuid.uuid4()), {"output": answer})
 
     async def _run_tools(self, tool_calls: list[ToolCall]) -> list[BaseMessage]:
         return [await self._run_tool(call) for call in tool_calls]
 
     async def _run_tool(self, call: ToolCall) -> BaseMessage:
+        started = time.perf_counter()
+        try:
+            message = await self._call_tool(call)
+        except Exception as error:
+            if not self._feeds_back_tool_results():
+                raise
+            logger.warning("Tool %r failed; returning the error to the model", call["name"], exc_info=True)
+            message = self._tool_error(call["name"], call.get("id"), str(error))
+        self._record_tool_message(call, message, (time.perf_counter() - started) * 1000)
+        return message
+
+    async def _call_tool(self, call: ToolCall) -> BaseMessage:
         tools: dict[str, BaseTool] = {tool.name: tool for tool in self.agent.tools()}
         try:
             selected = tools[call["name"]]
         except KeyError:
             raise ValueError(f"Agent has no tool named {call['name']!r}") from None
-        started = time.perf_counter()
-        message = await selected.ainvoke(call)
-        self._record_tool_message(call, message, (time.perf_counter() - started) * 1000)
-        return message
+        return await selected.ainvoke(call)
+
+    def _answer_invalid_tool_calls(self, message: BaseMessage) -> list[ToolMessage]:
+        if not self._feeds_back_tool_results():
+            return []
+        answers = []
+        for invalid in getattr(message, "invalid_tool_calls", None) or []:
+            answer = self._tool_error(
+                invalid.get("name") or "", invalid.get("id"), invalid.get("error") or "Invalid tool call arguments."
+            )
+            call = ToolCall(name=answer.name or "", args={}, id=invalid.get("id"), type="tool_call")
+            self._record_tool_message(call, answer, 0.0)
+            answers.append(answer)
+        return answers
+
+    def _feeds_back_tool_results(self) -> bool:
+        return self.agent.max_steps > 1
+
+    @staticmethod
+    def _tool_error(name: str, call_id: str | None, error: str) -> ToolMessage:
+        return ToolMessage(content=f"Error: {error}", name=name, tool_call_id=call_id or "", status="error")
