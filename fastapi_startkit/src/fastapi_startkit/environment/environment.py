@@ -114,6 +114,13 @@ def env(val: str, default: None, cast: bool) -> EnvValue | None: ...
 def env(val: str, default: T, cast: bool) -> str | T: ...
 
 
+class EnvField(Field):
+    __slots__ = ()
+
+    def value(self) -> object:
+        return typing.cast(Callable[[], object], self.default_factory)()
+
+
 def env(val: str, default: object = _UNSET, cast: bool = True) -> object:
     def read() -> object:
         env_var = os.getenv(val, "" if default is _UNSET else default)
@@ -123,7 +130,9 @@ def env(val: str, default: object = _UNSET, cast: bool = True) -> object:
         except ValueError as error:
             raise ValueError(f"Cannot cast environment variable {val!r} to {type(default).__name__}") from error
 
-    return field(default_factory=read)
+    declared = field(default_factory=read)
+    declared.__class__ = EnvField
+    return declared
 
 
 def value(item: T) -> T:

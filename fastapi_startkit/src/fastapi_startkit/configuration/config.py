@@ -1,4 +1,6 @@
-from typing import Any
+from typing import Any, TypeVar
+
+T = TypeVar("T")
 
 
 class Config:
@@ -11,6 +13,12 @@ class Config:
     @staticmethod
     def get(path: str, default: Any = None) -> Any:
         return Config.instance().get(path, default)
+
+    @staticmethod
+    def resolve(config_class: type[T]) -> T:
+        from fastapi_startkit.application import app
+
+        return app().make(config_class)
 
     @staticmethod
     def set(path: str, value: Any) -> None:

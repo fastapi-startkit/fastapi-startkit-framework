@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from dataclasses import is_dataclass
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -56,6 +57,10 @@ class DatabaseProvider(Provider):
             if not isinstance(connection, DBConfig):
                 raise TypeError(f"Database connection {name!r} requires a database config object")
         self.merge_config_from(settings_entry(source, config), self.provider_key)
+
+        self.app.bind(DatabaseConfig, source)
+        if is_dataclass(source):
+            self.app.bind(type(source), source)
 
         db = DatabaseManager(ConnectionFactory(), config)
 
