@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Protocol, runtime_checkable
 
 import pytest
@@ -94,3 +95,19 @@ def test_depends_returns_instance_without_fastapi(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(depends, "_dependency_marker", lambda: (_ for _ in ()).throw(ImportError()))
 
     assert depends.Depends(WebhookSettings) is source
+
+
+class PlainWebhookConfig:
+    secret = "plain"
+    timeout = 5
+
+
+@pytest.mark.parametrize(
+    "source", [PlainWebhookConfig(), SimpleNamespace(secret="plain", timeout=5)], ids=["plain-class", "namespace"]
+)
+def test_validate_config_merges_non_dataclass_config(tmp_path: Path, source: object):
+    app = boot(tmp_path, source)
+
+    assert app.make(WebhookSettings) is source
+    assert Config.get("webhooks.secret") == "plain"
+    assert Config.get("webhooks.timeout") == 5

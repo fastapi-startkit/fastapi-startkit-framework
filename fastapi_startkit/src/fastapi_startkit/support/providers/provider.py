@@ -48,7 +48,10 @@ class Provider:
 
     def validate_config[T](self, protocol: type[T]) -> T:
         config = ensure_config(type(self).__name__, self.config, protocol)
-        self.merge_config_from(Dataclass.to_dict(config), self.provider_key)
+        entry = Dataclass.to_dict(config)
+        if not isinstance(entry, dict):
+            entry = {name: Dataclass.to_dict(getattr(config, name)) for name in protocol_members(protocol)}
+        self.merge_config_from(entry, self.provider_key)
         self.app.bind(protocol, config)
         if type(config) not in (dict, protocol):
             self.app.bind(type(config), config)
