@@ -3,7 +3,7 @@ from typing import Any
 
 from fastapi_startkit.support import Provider
 
-from .config import CacheConfig
+from .config import CacheConfig, CacheSettings
 from .file_store import FileStore
 from .manager import CacheManager
 from .store import Store
@@ -15,7 +15,7 @@ class CacheProvider(Provider):
     provider_key = "cache"
 
     def register(self) -> None:
-        config = self.resolve_config(CacheConfig)
+        config = self.resolve_config(CacheConfig, CacheSettings)
         self.merge_config_from(config, self.provider_key)
         manager = CacheManager(config)
         manager.extend("file", lambda store: FileStore(Path(self.app.base_path) / store["path"]))

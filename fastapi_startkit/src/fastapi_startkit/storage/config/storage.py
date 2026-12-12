@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+from typing import Protocol, runtime_checkable
 from fastapi_startkit.configuration import Config
 from dataclasses import dataclass, field
 from fastapi_startkit.environment import env
@@ -27,3 +29,12 @@ class StorageConfig(Config):
             ),
         }
     )
+
+
+@runtime_checkable
+class StorageSettings(Protocol):
+    @property
+    def default(self) -> str: ...
+
+    @property
+    def disks(self) -> Mapping[str, Config]: ...

@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+from typing import Protocol, runtime_checkable
 from dataclasses import dataclass, field
 
 from fastapi_startkit.configuration import Config
@@ -40,4 +42,20 @@ class MailConfig(Config):
     )
 
 
-__all__ = ["ArrayMailerConfig", "LogMailerConfig", "MailConfig", "SmtpMailerConfig"]
+
+@runtime_checkable
+class MailSettings(Protocol):
+    @property
+    def default(self) -> str: ...
+
+    @property
+    def from_address(self) -> str: ...
+
+    @property
+    def from_name(self) -> str: ...
+
+    @property
+    def mailers(self) -> Mapping[str, Config]: ...
+
+
+__all__ = ["MailSettings", "ArrayMailerConfig", "LogMailerConfig", "MailConfig", "SmtpMailerConfig"]

@@ -1,3 +1,4 @@
+from typing import Protocol, runtime_checkable
 from dataclasses import dataclass
 
 from fastapi_startkit.configuration import Config
@@ -10,4 +11,14 @@ class NotificationConfig(Config):
     connection: str | None = env("DB_NOTIFICATIONS_CONNECTION", None, cast=False)
 
 
-__all__ = ["NotificationConfig"]
+
+@runtime_checkable
+class NotificationSettings(Protocol):
+    @property
+    def table(self) -> str: ...
+
+    @property
+    def connection(self) -> str | None: ...
+
+
+__all__ = ["NotificationSettings", "NotificationConfig"]

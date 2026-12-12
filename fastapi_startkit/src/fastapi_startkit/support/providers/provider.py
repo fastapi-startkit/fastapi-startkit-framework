@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fastapi_startkit.support import Str
+from fastapi_startkit.support.config.ensure import protocol_members
 from fastapi_startkit.support.dataclass import Dataclass
 
 if TYPE_CHECKING:
@@ -26,11 +27,24 @@ class Provider:
     def boot(self) -> None:
         pass
 
-    def resolve_config(self, default: Callable[[], object]) -> dict[str, Any]:
+    def resolve_config(self, default: Callable[[], object], settings: type | None = None) -> dict[str, Any]:
         user_config = Dataclass.to_dict(self.config)
+        if settings is not None:
+            self.ensure_settings_shape(user_config, settings)
         default_config = Dataclass.to_dict(default())
 
         return {**default_config, **user_config}
+
+    def ensure_settings_shape(self, user_config: Any, settings: type) -> None:
+        if not user_config:
+            return
+        members = protocol_members(settings)
+        provided = user_config if isinstance(user_config, dict) else {}
+        if not provided.keys() & set(members):
+            raise TypeError(
+                f"{type(self).__name__} requires {settings.__name__}; expected a dataclass, model or dict "
+                f"providing some of: {', '.join(members)}"
+            )
 
     def merge_config_from(self, source: str | dict, provider_key: str) -> None:
         self.app.make("config").merge_with(provider_key, source)

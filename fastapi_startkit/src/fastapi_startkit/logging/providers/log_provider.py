@@ -2,7 +2,7 @@ from pathlib import Path
 
 from fastapi_startkit.support import Provider
 from ..ChannelFactory import ChannelFactory
-from ..config.logging import LoggingConfig
+from ..config.logging import LoggingConfig, LoggingSettings
 from ..factory import DriverFactory
 from ..logger import Log
 from ..managers import LoggingManager
@@ -12,7 +12,7 @@ class LogProvider(Provider):
     provider_key = "logging"
 
     def register(self):
-        config = self.resolve_config(LoggingConfig)
+        config = self.resolve_config(LoggingConfig, LoggingSettings)
         self.merge_config_from(config, self.provider_key)
 
         self.app.bind("LogChannelFactory", ChannelFactory)

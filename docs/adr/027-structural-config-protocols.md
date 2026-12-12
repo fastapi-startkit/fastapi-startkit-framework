@@ -81,3 +81,26 @@ Limitation of plain dataclasses: `env()` returns a `dataclasses.field`, so it wo
 - `tests/core/test_structural_config.py`: a plain app config and a plain database config with an extra field boot, the database settings object is the same instance, `database.migrations` is the configured mapping, a dataclass config without `migrations` fails `isinstance(..., DatabaseSettings)` but boots with the default migrations, plain-class and `SimpleNamespace` settings boot and populate the dotted entry, the framework `DatabaseConfig` and every `example/*/config/database.py` satisfy `DatabaseSettings`, a `DatabaseConfig` subclass keeps `env()` kwargs and class-level defaults, a wrong shape raises `TypeError` naming the owner, the Protocol and the missing attributes, `ensure_config` returns valid `DatabaseSettings` and `AppSettings` sources typed as the Protocol (`assert_type`) and lists every missing member for invalid ones, including members inherited from a parent Protocol, `__protocol_attrs__` exists on the Protocols in use (pinning the private CPython attribute on every supported Python), and basedpyright type-checks a copy of the file with no errors (it reports `TConfig` errors when the bound is `AppConfig`).
 - `example/agents/config/database.py` drops the base class.
 - Follow-ups: installer stubs still generate `class X(BaseX)`, the documentation site, re-exporting `DatabaseSettings`/`AppSettings` from package `__init__` modules, `env()` resolution for plain dataclasses, and reading `migrations.table` in `MigrationModel`/`Migrator`.
+
+## 2026-12-12: Settings protocols for every framework config
+
+### Problem
+
+Only application and database settings had a Protocol. The other twelve configs the framework consumes (AI, broadcasting, cache, FastAPI, logging, mail, notifications, rate limiting, Redis, socialite services, storage, Vite) were read through `Provider.resolve_config`, which merged any dataclass, model or dict over the defaults. A config of the wrong shape (an unrelated dataclass, a plain object, a string) either crashed with `'X' object is not a mapping` or was silently ignored.
+
+### Alternatives
+
+- **Require the full Protocol on every source, as `DatabaseProvider` does.** Rejected: released applications and the framework's own tests pass partial dataclasses and dicts that rely on the provider filling the rest from the default config; requiring every member would break them.
+- **Check the merged result against the Protocol.** Rejected: the merge always starts from the complete default config, so the check can never fail.
+- **One shared base Protocol.** Rejected: the configs share no members beyond what each Protocol already lists.
+- **A Protocol per config, colocated with the config, checked by `resolve_config` as a shape guard.** Chosen.
+
+### Decision
+
+- Each config module defines a `runtime_checkable` read-only Protocol next to its dataclass: `AISettings`, `BroadcastingSettings`, `CacheSettings`, `FastAPISettings`, `LoggingSettings`, `MailSettings`, `NotificationSettings`, `RateLimiterSettings`, `RedisSettings`, `ServicesSettings`, `StorageSettings` and `ViteSettings`. With `AppSettings` and `DatabaseSettings` every framework config has one. The existing `*Config` dataclasses satisfy them unchanged, so `env()` and `Config` behaviour is untouched.
+- `Provider.resolve_config(default, settings=None)` takes the Protocol. When a source is configured it must be a dataclass, model or dict that provides at least one of the Protocol's members (read with `protocol_members`); anything else raises `TypeError("<Provider> requires <Protocol>; ...")` listing the members. Missing members still come from the default config. All framework providers pass their Protocol. Third-party providers that omit the argument are unchanged.
+- `DatabaseProvider` and `DatabaseManager` keep the stricter `ensure_config` check because they use the object as-is rather than merging it.
+
+### Validation
+
+`tests/core/test_config_protocols.py`: every framework config instance satisfies its Protocol, `ensure_config` rejects an empty object for each Protocol and names its members, `resolve_config` merges a full plain dataclass, accepts partial dataclasses and dicts, and rejects an unrelated dataclass, an unrelated dict, an attribute-only namespace and a string.

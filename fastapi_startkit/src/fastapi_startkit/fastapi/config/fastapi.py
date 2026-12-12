@@ -1,3 +1,4 @@
+from typing import Protocol, runtime_checkable
 from dataclasses import field
 from fastapi_startkit.configuration import Config
 import dataclasses
@@ -21,3 +22,27 @@ class FastAPIConfig(Config):
             "node_modules/*",
         ]
     )
+
+
+@runtime_checkable
+class FastAPISettings(Protocol):
+    @property
+    def title(self) -> str: ...
+
+    @property
+    def app_url(self) -> str: ...
+
+    @property
+    def app(self) -> str: ...
+
+    @property
+    def reload(self) -> bool: ...
+
+    @property
+    def ws(self) -> str: ...
+
+    @property
+    def reload_dirs(self) -> list | None: ...
+
+    @property
+    def reload_excludes(self) -> list: ...

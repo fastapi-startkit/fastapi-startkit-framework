@@ -5,7 +5,7 @@ from fastapi_startkit.support import Provider
 
 from .channels import BroadcastChannel, DatabaseChannel, MailChannel
 from .commands import MakeNotificationCommand
-from .config import NotificationConfig
+from .config import NotificationConfig, NotificationSettings
 from .manager import ChannelManager
 
 MIGRATION = "2026_11_06_000000_create_notifications_table.py"
@@ -15,7 +15,7 @@ class NotificationProvider(Provider):
     provider_key = "notifications"
 
     def register(self) -> None:
-        config = self.resolve_config(NotificationConfig)
+        config = self.resolve_config(NotificationConfig, NotificationSettings)
         self.merge_config_from(config, self.provider_key)
         manager = ChannelManager(config)
         manager.extend("mail", lambda: MailChannel(lambda: self.require("mail", "MailProvider")))

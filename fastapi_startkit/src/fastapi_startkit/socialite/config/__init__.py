@@ -1,3 +1,4 @@
+from typing import Protocol, runtime_checkable
 from dataclasses import dataclass, field
 
 from fastapi_startkit.configuration import Config
@@ -16,4 +17,11 @@ class ServicesConfig(Config):
     google: GoogleServiceConfig = field(default_factory=GoogleServiceConfig)
 
 
-__all__ = ["GoogleServiceConfig", "ServicesConfig"]
+
+@runtime_checkable
+class ServicesSettings(Protocol):
+    @property
+    def google(self) -> object: ...
+
+
+__all__ = ["ServicesSettings", "GoogleServiceConfig", "ServicesConfig"]
