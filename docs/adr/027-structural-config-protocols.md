@@ -81,3 +81,16 @@ Limitation of plain dataclasses: `env()` returns a `dataclasses.field`, so it wo
 - `tests/core/test_structural_config.py`: a plain app config and a plain database config with an extra field boot, the database settings object is the same instance, `database.migrations` is the configured mapping, a dataclass config without `migrations` fails `isinstance(..., DatabaseSettings)` but boots with the default migrations, plain-class and `SimpleNamespace` settings boot and populate the dotted entry, the framework `DatabaseConfig` and every `example/*/config/database.py` satisfy `DatabaseSettings`, a `DatabaseConfig` subclass keeps `env()` kwargs and class-level defaults, a wrong shape raises `TypeError` naming the owner, the Protocol and the missing attributes, `ensure_config` returns valid `DatabaseSettings` and `AppSettings` sources typed as the Protocol (`assert_type`) and lists every missing member for invalid ones, including members inherited from a parent Protocol, `__protocol_attrs__` exists on the Protocols in use (pinning the private CPython attribute on every supported Python), and basedpyright type-checks a copy of the file with no errors (it reports `TConfig` errors when the bound is `AppConfig`).
 - `example/agents/config/database.py` drops the base class.
 - Follow-ups: installer stubs still generate `class X(BaseX)`, the documentation site, re-exporting `DatabaseSettings`/`AppSettings` from package `__init__` modules, `env()` resolution for plain dataclasses, and reading `migrations.table` in `MigrationModel`/`Migrator`.
+
+## 2026-12-12: `env().value()`, `Config.resolve` and `Depends(ConfigClass)`
+
+Problem: reading a resolved `env()` value outside a dataclass needed the separate `value(env(...))` helper, and route handlers had no typed way to receive the application's config object (`Config.get("database")` is untyped; `app.make(DatabaseConfig)` autowires a fresh instance).
+
+Decision:
+
+- `env()` returns an `EnvField` (a `Field` subclass without extra state, applied by `__class__` swap because `Field.__init__` parameters differ across Python versions) whose `value()` runs the same read and cast as the dataclass default factory. Dataclass use is unchanged. The overloads still type the result as the value, so type checkers do not see `.value()`; `value(env(...))` remains the typed spelling.
+- `Config.resolve(config_class: type[T]) -> T` calls `app().make(config_class)` and is framework-agnostic (queue workers, commands). `fastapi_startkit.Depends(config_class)` (also re-exported from `fastapi_startkit.fastapi`) wraps FastAPI's `Depends` with a resolver delegating to `Config.resolve`, imports FastAPI lazily, and is typed as the class: `config: DatabaseConfig = Depends(DatabaseConfig)`.
+- `DatabaseProvider.register` binds the configured source instance under `DatabaseConfig` and, for dataclass sources, under its own class, so the resolver returns the original object. Other providers can bind their config class the same way; an unbound class is autowired as before.
+- No new config protocol: `DatabaseSettings` and `ensure_config` already cover the required structure.
+
+Validation: `tests/core/test_config_depends.py` covers `env().value()` casting, `env()` as a dataclass default, and `Depends` returning the identical configured instance through FastAPI for `DatabaseConfig` and a plain dataclass.
