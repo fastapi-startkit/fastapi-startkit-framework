@@ -154,7 +154,7 @@ Package authors had to combine `resolve_config`, `merge_config_from` and manual 
 
 ### Decision
 
-- `Provider.__init__` stores the raw passed config on `self._config` and exposes a `config(self) -> Any` hook (default no-op). `Application.register_providers` calls `provider.config()` immediately before `provider.register()` for each provider.
+- `Provider.__init__` stores the raw passed config on `self._config` and exposes a `config(self) -> Any` hook (default no-op). `Application.register_providers` calls `provider.config()` when it is callable, immediately before `provider.register()`, so external providers that still assign a data object to `self.config` continue to boot.
 - `Provider.validate_config(protocol, config=_UNSET)` accepts an optional explicit config source (defaulting to `self._config`), supporting both `validate_config(Settings)` and `validate_config(Settings, self._config)`.
 - `Config.resolve(config_class)` returns the container binding when `config_class` is bound (or swapped, or matched by `container.has` for non-Protocol classes) and otherwise instantiates `config_class()` directly so `env()` and dataclass defaults run cleanly.
 - `Application.add_middleware` accepts any ASGI middleware type (`type[Any]`) and `Provider.publishes` accepts `Mapping[str | Path, str]`.

@@ -117,6 +117,23 @@ def test_provider_config_hook_runs_before_register_and_boot(tmp_path: Path):
     assert app.make("webhooks").settings.timeout == 15
 
 
+def test_provider_with_non_callable_config_attribute_still_boots(tmp_path: Path):
+    registered: list[WebhookConfig] = []
+
+    class LegacyDataConfigProvider(Provider):
+        def __init__(self, application: Application[Any], config: Any = None) -> None:
+            super().__init__(application, config=config)
+            self.config: Any = config
+
+        @override
+        def register(self) -> None:
+            registered.append(self.config)
+
+    source = WebhookConfig(timeout=42)
+    Application(base_path=tmp_path, providers=[(LegacyDataConfigProvider, source)])
+    assert registered == [source]
+
+
 def test_validate_config_accepts_explicit_config_argument_and_rejects_none(tmp_path: Path):
     source = WebhookConfig(secret="override", timeout=20, retries=1)
 

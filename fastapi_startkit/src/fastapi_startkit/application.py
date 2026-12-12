@@ -112,7 +112,8 @@ class Application(Container, Generic[TConfig]):
                 provider_class = provider_data
 
             provider = provider_class(self, config=config)
-            provider.config()
+            if callable(getattr(provider, "config", None)):
+                provider.config()
             provider.register()
             providers.append(provider)
 
