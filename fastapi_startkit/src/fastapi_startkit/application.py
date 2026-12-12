@@ -14,7 +14,6 @@ from .environment.environment import Environment
 
 if TYPE_CHECKING:
     from fastapi import FastAPI, APIRouter
-    from starlette.middleware.base import BaseHTTPMiddleware
 
 from fastapi_startkit.exceptions import ExceptionHandler
 
@@ -113,6 +112,7 @@ class Application(Container, Generic[TConfig]):
                 provider_class = provider_data
 
             provider = provider_class(self, config=config)
+            provider.config()
             provider.register()
             providers.append(provider)
 
@@ -167,7 +167,7 @@ class Application(Container, Generic[TConfig]):
         return self
 
     # Add middleware
-    def add_middleware(self, middleware_class: Type["BaseHTTPMiddleware"], **options):
+    def add_middleware(self, middleware_class: type[Any], **options: Any):
         self.fastapi.add_middleware(middleware_class, **options)
         return self
 

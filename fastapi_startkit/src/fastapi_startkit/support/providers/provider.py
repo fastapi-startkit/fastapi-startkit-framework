@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -10,16 +10,21 @@ if TYPE_CHECKING:
     from fastapi_startkit.application import Application
     from fastapi_startkit.config import AppConfig
 
+_UNSET = object()
+
 
 class Provider:
     provider_key: str = ""
 
-    def __init__(self, application: "Application[AppConfig]", config: dict[str, Any] | None = None):
+    def __init__(self, application: "Application[AppConfig]", config: Any = None):
         self.app: "Application[AppConfig]" = application
-        self.config = config or {}
+        self._config: Any = config or {}
 
         if not self.provider_key:
             self.provider_key = str(Str.of(self.__class__.__name__).trim("ServiceProvider").trim("Provider").slugify())
+
+    def config(self) -> Any:
+        return None
 
     def register(self) -> None:
         pass
@@ -28,7 +33,7 @@ class Provider:
         pass
 
     def resolve_config(self, default: Callable[[], object], settings: type | None = None) -> dict[str, Any]:
-        user_config = Dataclass.to_dict(self.config)
+        user_config = Dataclass.to_dict(self._config)
         if settings is not None:
             self.ensure_settings_shape(user_config, settings)
         default_config = Dataclass.to_dict(default())
@@ -46,18 +51,19 @@ class Provider:
                 f"providing some of: {', '.join(members)}"
             )
 
-    def validate_config[T](self, protocol: type[T]) -> T:
-        config = ensure_config(type(self).__name__, self.config, protocol)
-        self.merge_config_from(Dataclass.to_dict(config), self.provider_key)
-        self.app.bind(protocol, config)
-        if type(config) not in (dict, protocol):
-            self.app.bind(type(config), config)
-        return config
+    def validate_config[T](self, protocol: type[T], config: Any = _UNSET) -> T:
+        source = self._config if config is _UNSET else config
+        validated = ensure_config(type(self).__name__, source, protocol)
+        self.merge_config_from(Dataclass.to_dict(validated), self.provider_key)
+        self.app.bind(protocol, validated)
+        if type(validated) not in (dict, protocol):
+            self.app.bind(type(validated), validated)
+        return validated
 
     def merge_config_from(self, source: str | dict, provider_key: str) -> None:
         self.app.make("config").merge_with(provider_key, source)
 
-    def publishes(self, resources: dict[str | Path, str], tag: str | None = None) -> None:
+    def publishes(self, resources: Mapping[str | Path, str], tag: str | None = None) -> None:
         self.app.published_resources.setdefault(self.provider_key, {}).update(resources)
 
     def commands(self, commands: list) -> None:

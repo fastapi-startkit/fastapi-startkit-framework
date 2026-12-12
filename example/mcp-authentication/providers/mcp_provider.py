@@ -19,7 +19,7 @@ from config.mcp import McpConfig
 
 class McpServiceProvider(Provider):
     def boot(self) -> None:
-        config: McpConfig = self.config
+        config: McpConfig = self._config
         scopes = list(self.app.make("auth_manager").oauth2_config.scopes)
         server = NotesServer()
 
