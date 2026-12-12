@@ -1,6 +1,7 @@
 import os
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -147,3 +148,21 @@ def test_set_environment_reload_switches_app_env_everywhere(tmp_path, monkeypatc
 
     assert os.environ["APP_ENV"] == "production"
     assert os.environ["PRECEDENCE_MARKER"] == "production-file"
+
+
+def test_restored_file_value_can_still_be_overridden_by_another_env(tmp_path, monkeypatch):
+    leave_pytest(monkeypatch)
+    write(tmp_path, ".env", "APP_ENV=development\nPRECEDENCE_MARKER=default-file\n")
+    write(tmp_path, ".env.production", "PRECEDENCE_MARKER=production-file\n")
+    write(tmp_path, ".env.testing", "PRECEDENCE_MARKER=testing-file\n")
+
+    Application(base_path=tmp_path)
+    assert os.environ["PRECEDENCE_MARKER"] == "default-file"
+
+    with patch.dict(os.environ, {"APP_ENV": "production"}):
+        Application(base_path=tmp_path)
+        assert os.environ["PRECEDENCE_MARKER"] == "production-file"
+
+    with patch.dict(os.environ, {"APP_ENV": "testing"}):
+        Application(base_path=tmp_path)
+        assert os.environ["PRECEDENCE_MARKER"] == "testing-file"

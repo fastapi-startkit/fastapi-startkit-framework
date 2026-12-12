@@ -16,7 +16,7 @@ U = TypeVar("U")
 EnvValue = str | int | bool
 _UNSET = object()
 _BOOLEANS: dict[str, bool] = {"true": True, "True": True, "false": False, "False": False}
-_loaded_from_files: dict[str, str] = {}
+_loaded_from_files: dict[str, set[str]] = {}
 
 
 class Environment:
@@ -74,12 +74,12 @@ class Environment:
             if new_value is None or Environment._is_process_variable(key):
                 continue
             os.environ[key] = new_value
-            _loaded_from_files[key] = new_value
+            _loaded_from_files.setdefault(key, set()).add(new_value)
 
     @staticmethod
     def _is_process_variable(key: str) -> bool:
         current = os.environ.get(key)
-        return current is not None and _loaded_from_files.get(key) != current
+        return current is not None and current not in _loaded_from_files.get(key, ())
 
     @staticmethod
     def resolve_environment_from_argument():
