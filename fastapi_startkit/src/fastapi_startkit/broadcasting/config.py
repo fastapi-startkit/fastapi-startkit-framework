@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+from typing import Protocol, runtime_checkable
 from dataclasses import dataclass, field
 
 from fastapi_startkit.configuration import Config
@@ -30,3 +32,12 @@ class BroadcastingConfig(Config):
             "log": LogConnectionConfig(),
         }
     )
+
+
+@runtime_checkable
+class BroadcastingSettings(Protocol):
+    @property
+    def default(self) -> str: ...
+
+    @property
+    def connections(self) -> Mapping[str, Config]: ...

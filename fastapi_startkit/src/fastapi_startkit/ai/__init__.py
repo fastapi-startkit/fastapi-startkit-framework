@@ -13,7 +13,7 @@ from .config.config import (
     OpenAICompatibleConfig,
     OpenAIConfig,
 )
-from .config.ai import AIConfig
+from .config.ai import AIConfig, AISettings
 from .decorators import max_steps, max_tokens, model, provider, timeout, top_p
 from .document import Document
 from .embeddings import Embeddings, EmbeddingsFake, EmbeddingsPrompt, EmbeddingsResponse
@@ -37,6 +37,7 @@ __all__ = [
     "VercelDataProtocol",
     "state",
     "AIConfig",
+    "AISettings",
     "AIProvider",
     "AnthropicConfig",
     "JudgeAgent",

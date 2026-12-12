@@ -3,12 +3,12 @@ from fastapi_startkit.support import Provider
 from ..storage import StorageManager
 from ...configuration import config
 from ..drivers import LocalDriver, S3Driver
-from ..config.storage import StorageConfig
+from ..config.storage import StorageConfig, StorageSettings
 
 
 class StorageProvider(Provider):
     def register(self):
-        config_data = self.resolve_config(StorageConfig)
+        config_data = self.resolve_config(StorageConfig, StorageSettings)
         self.merge_config_from(config_data, "storage")
 
         storage = StorageManager(self.app, config("storage"))

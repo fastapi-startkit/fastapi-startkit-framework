@@ -1,3 +1,4 @@
+from typing import Protocol, runtime_checkable
 from dataclasses import dataclass
 
 from fastapi_startkit.configuration import Config
@@ -9,4 +10,11 @@ class RateLimiterConfig(Config):
     store: str | None = env("RATE_LIMITER_STORE", None, cast=False)
 
 
-__all__ = ["RateLimiterConfig"]
+
+@runtime_checkable
+class RateLimiterSettings(Protocol):
+    @property
+    def store(self) -> str | None: ...
+
+
+__all__ = ["RateLimiterSettings", "RateLimiterConfig"]

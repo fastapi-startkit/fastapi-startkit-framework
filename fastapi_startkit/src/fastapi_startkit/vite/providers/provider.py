@@ -3,7 +3,7 @@ from importlib.util import find_spec
 
 
 from fastapi_startkit.support import Provider
-from ..config.vite import ViteConfig
+from ..config.vite import ViteConfig, ViteSettings
 
 from ..middleware import ViteMiddleware
 from ..vite import Vite
@@ -13,9 +13,9 @@ class ViteProvider(Provider):
     provider_key = "vite"
 
     def register(self) -> None:
-        from ..config.vite import ViteConfig
+        from ..config.vite import ViteConfig, ViteSettings
 
-        config = self.resolve_config(ViteConfig)
+        config = self.resolve_config(ViteConfig, ViteSettings)
         self.merge_config_from(config, self.provider_key)
 
         config = ViteConfig(**config)

@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from fastapi_startkit.support import Provider
-from .config import BroadcastingConfig
+from .config import BroadcastingConfig, BroadcastingSettings
 from .manager import BroadcastManager
 from .reverb.server import ReverbServer
 from .reverb.signature import is_presence, requires_auth, sign, valid_channel, valid_socket_id
@@ -39,7 +39,7 @@ class ReverbProvider(Provider):
     provider_key = "broadcasting"
 
     def register(self) -> None:
-        config_data = self.resolve_config(BroadcastingConfig)
+        config_data = self.resolve_config(BroadcastingConfig, BroadcastingSettings)
         self.merge_config_from(config_data, "broadcasting")
 
         reverb = config_data.get("connections", {}).get("reverb", {})

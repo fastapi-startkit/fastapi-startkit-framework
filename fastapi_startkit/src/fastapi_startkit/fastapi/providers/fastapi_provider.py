@@ -2,7 +2,7 @@ from fastapi_startkit.fastapi.exceptions import HTTPExceptionHandler, Validation
 from fastapi import FastAPI
 
 from fastapi_startkit.fastapi.commands import ServeCommand
-from fastapi_startkit.fastapi.config import FastAPIConfig
+from fastapi_startkit.fastapi.config import FastAPIConfig, FastAPISettings
 from fastapi_startkit.fastapi.middleware import REQUEST_ID_HEADER, RequestLifecycleMiddleware
 from fastapi_startkit.support import Provider
 from fastapi_startkit.validation.openapi import document_query_input
@@ -13,7 +13,7 @@ class FastAPIProvider(Provider):
 
     def register(self) -> None:
         """Create a FastAPI instance and register routers."""
-        config = self.resolve_config(FastAPIConfig)
+        config = self.resolve_config(FastAPIConfig, FastAPISettings)
         self.merge_config_from(config, self.provider_key)
 
         fastapi = FastAPI(

@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi_startkit.support import Provider
 
-from .config import RedisConfig
+from .config import RedisConfig, RedisSettings
 from .manager import RedisManager
 
 
@@ -13,7 +13,7 @@ class RedisProvider(Provider):
     provider_key = "redis"
 
     def register(self) -> None:
-        config = self.resolve_config(RedisConfig)
+        config = self.resolve_config(RedisConfig, RedisSettings)
         self.merge_config_from(config, self.provider_key)
         self.app.bind("redis", RedisManager(config))
 

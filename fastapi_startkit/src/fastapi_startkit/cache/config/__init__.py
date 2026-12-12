@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+from typing import Protocol, runtime_checkable
 from dataclasses import dataclass, field
 
 from fastapi_startkit.configuration import Config
@@ -42,4 +44,17 @@ class CacheConfig(Config):
     )
 
 
-__all__ = ["ArrayStoreConfig", "CacheConfig", "DatabaseStoreConfig", "FileStoreConfig", "RedisStoreConfig"]
+
+@runtime_checkable
+class CacheSettings(Protocol):
+    @property
+    def default(self) -> str: ...
+
+    @property
+    def prefix(self) -> str: ...
+
+    @property
+    def stores(self) -> Mapping[str, Config]: ...
+
+
+__all__ = ["CacheSettings", "ArrayStoreConfig", "CacheConfig", "DatabaseStoreConfig", "FileStoreConfig", "RedisStoreConfig"]
