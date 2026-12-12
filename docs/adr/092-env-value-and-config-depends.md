@@ -18,7 +18,7 @@
 ## Decision
 
 - `env()` returns an `EnvField` (a `Field` subclass without extra state) whose `value()` runs the same read and cast as the dataclass default factory. Dataclass use is unchanged. The overloads still type the result as the value for field defaults, so type checkers do not see `.value()`; `value(env(...))` remains the typed spelling.
-- `fastapi_startkit.fastapi.Depends(config_class: type[T]) -> T` wraps FastAPI's `Depends` with a resolver that calls `app().make(config_class)`; it is typed as the class so handlers annotate `config: DatabaseConfig = Depends(DatabaseConfig)`.
+- `Config.resolve(config_class: type[T]) -> T` (framework-agnostic, for queue workers and commands) calls `app().make(config_class)`. `fastapi_startkit.fastapi.Depends(config_class: type[T]) -> T` wraps FastAPI's `Depends` with a resolver that calls `app().make(config_class)`; it is typed as the class so handlers annotate `config: DatabaseConfig = Depends(DatabaseConfig)`.
 - `DatabaseProvider.register` binds the configured source instance in the container under `DatabaseConfig` and, for dataclass sources, under its own class, so the resolver returns the original object. Other providers can bind their config class the same way; an unbound class is autowired as before.
 
 ## Validation

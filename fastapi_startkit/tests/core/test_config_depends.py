@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fastapi_startkit.application import Application
+from fastapi_startkit.configuration.config import Config
 from fastapi_startkit.environment import env
 from fastapi_startkit.fastapi import Depends
 from fastapi_startkit.masoniteorm import DatabaseConfig, DBConfig, SQLiteConfig
@@ -57,3 +58,10 @@ def test_depends_returns_registered_config_instance(tmp_path: Path):
     client = TestClient(api)
     assert client.get("/default").json() == {"default": "sqlite"}
     assert client.get("/framework").json() == {"ok": True}
+
+
+def test_config_resolve_works_without_http(tmp_path: Path):
+    source = PlainDatabaseConfig()
+    Application(base_path=str(tmp_path), providers=[(DatabaseProvider, source)])
+
+    assert Config.resolve(PlainDatabaseConfig) is source
