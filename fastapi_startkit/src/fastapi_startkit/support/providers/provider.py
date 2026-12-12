@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fastapi_startkit.support import Str
-from fastapi_startkit.support.config.ensure import protocol_members
+from fastapi_startkit.support.config.ensure import ensure_config, protocol_members
 from fastapi_startkit.support.dataclass import Dataclass
 
 if TYPE_CHECKING:
@@ -45,6 +45,14 @@ class Provider:
                 f"{type(self).__name__} requires {settings.__name__}; expected a dataclass, model or dict "
                 f"providing some of: {', '.join(members)}"
             )
+
+    def validate_config[T](self, protocol: type[T]) -> T:
+        config = ensure_config(type(self).__name__, self.config, protocol)
+        self.merge_config_from(Dataclass.to_dict(config), self.provider_key)
+        self.app.bind(protocol, config)
+        if type(config) not in (dict, protocol):
+            self.app.bind(type(config), config)
+        return config
 
     def merge_config_from(self, source: str | dict, provider_key: str) -> None:
         self.app.make("config").merge_with(provider_key, source)
