@@ -104,3 +104,24 @@ Only application and database settings had a Protocol. The other twelve configs 
 ### Validation
 
 `tests/core/test_config_protocols.py`: every framework config instance satisfies its Protocol, `ensure_config` rejects an empty object for each Protocol and names its members, `resolve_config` merges a full plain dataclass, accepts partial dataclasses and dicts, and rejects an unrelated dataclass, an unrelated dict, an attribute-only namespace and a string.
+
+## 2026-12-12: `Provider.validate_config` and `Depends` usable anywhere
+
+### Problem
+
+Package authors had to combine `resolve_config`, `merge_config_from` and manual container binds to register a validated config, and `Depends(ConfigClass)` only worked as a FastAPI parameter default, so providers, commands and queue workers could not read the same config through it.
+
+### Alternatives
+
+- **Extend `resolve_config` to bind.** Rejected: it is lenient by design (partial sources merge over defaults); a package that requires a complete config needs the strict `ensure_config` check.
+- **Make `Depends` return the instance only when no request is active.** Rejected: route defaults are evaluated at import time, outside any request, so the marker would be lost.
+- **A marker that forwards attribute access to the registered config, resolved lazily.** Chosen.
+
+### Decision
+
+- `Provider.validate_config(protocol) -> T` runs `ensure_config` on the config the application passed (a missing config fails like a non-conforming one), merges its values into the config tree under `provider_key`, and binds the object in the container under the Protocol and under its own class when that differs. `resolve_config` stays for lenient providers.
+- `fastapi_startkit.Depends(cls)` returns a `fastapi.params.Depends` subclass whose dependency resolves `Config.resolve(cls)` and whose attribute access forwards to the same instance, so `Depends(Settings).timeout` works in providers, commands and workers while `x: Settings = Depends(Settings)` still injects the instance in routes. Without FastAPI installed it returns the resolved instance directly.
+
+### Validation
+
+`tests/core/test_validate_config.py`: binding under Protocol and class, tree merge, `TypeError` for partial and missing config, attribute reads outside routes, injection of the identical instance through FastAPI, and the no-FastAPI fallback.
