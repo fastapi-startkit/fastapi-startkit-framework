@@ -188,6 +188,14 @@ def test_unregistered_protocol_raises_type_error(tmp_path: Path):
         Config.resolve(WebhookSettings)
 
 
+def test_config_resolve_finds_config_bound_under_string_key(tmp_path: Path):
+    app = Application(base_path=tmp_path)
+    source = WebhookConfig(timeout=99)
+    app.bind("custom_webhook_config", source)
+
+    assert Config.resolve(WebhookConfig) is source
+
+
 def test_package_development_end_to_end(tmp_path: Path):
     pkg_dir = tmp_path / "pkg"
     stubs = pkg_dir / "stubs"
