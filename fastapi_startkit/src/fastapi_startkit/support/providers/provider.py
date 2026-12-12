@@ -54,7 +54,10 @@ class Provider:
     def validate_config[T](self, protocol: type[T], config: Any = _UNSET) -> T:
         source = self._config if config is _UNSET else config
         validated = ensure_config(type(self).__name__, source, protocol)
-        self.merge_config_from(Dataclass.to_dict(validated), self.provider_key)
+        entry = Dataclass.to_dict(validated)
+        if not isinstance(entry, dict):
+            entry = {name: Dataclass.to_dict(getattr(validated, name)) for name in protocol_members(protocol)}
+        self.merge_config_from(entry, self.provider_key)
         self.app.bind(protocol, validated)
         if type(validated) not in (dict, protocol):
             self.app.bind(type(validated), validated)
