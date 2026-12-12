@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from fastapi_startkit.application import Application
 from fastapi_startkit.configuration.config import Config
 from fastapi_startkit.environment import env
-from fastapi_startkit.fastapi import Depends
+from fastapi_startkit import Depends
 from fastapi_startkit.masoniteorm import DatabaseConfig, DBConfig, SQLiteConfig
 from fastapi_startkit.masoniteorm.providers.DatabaseProvider import DatabaseProvider
 
