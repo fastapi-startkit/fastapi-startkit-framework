@@ -104,3 +104,16 @@ Only application and database settings had a Protocol. The other twelve configs 
 ### Validation
 
 `tests/core/test_config_protocols.py`: every framework config instance satisfies its Protocol, `ensure_config` rejects an empty object for each Protocol and names its members, `resolve_config` merges a full plain dataclass, accepts partial dataclasses and dicts, and rejects an unrelated dataclass, an unrelated dict, an attribute-only namespace and a string.
+
+## 2026-12-12: `env().value()`, `Config.resolve` and `Depends(ConfigClass)`
+
+Problem: reading a resolved `env()` value outside a dataclass needed the separate `value(env(...))` helper, and route handlers had no typed way to receive the application's config object (`Config.get("database")` is untyped; `app.make(DatabaseConfig)` autowires a fresh instance).
+
+Decision:
+
+- `env()` returns an `EnvField` (a `Field` subclass without extra state, applied by `__class__` swap because `Field.__init__` parameters differ across Python versions) whose `value()` runs the same read and cast as the dataclass default factory. Dataclass use is unchanged. The overloads still type the result as the value, so type checkers do not see `.value()`; `value(env(...))` remains the typed spelling.
+- `Config.resolve(config_class: type[T]) -> T` calls `app().make(config_class)` and is framework-agnostic (queue workers, commands). `fastapi_startkit.Depends(config_class)` (also re-exported from `fastapi_startkit.fastapi`) wraps FastAPI's `Depends` with a resolver delegating to `Config.resolve`, imports FastAPI lazily, and is typed as the class: `config: DatabaseConfig = Depends(DatabaseConfig)`.
+- `DatabaseProvider.register` binds the configured source instance under `DatabaseConfig` and, for dataclass sources, under its own class, so the resolver returns the original object. Other providers can bind their config class the same way; an unbound class is autowired as before.
+- No new config protocol: `DatabaseSettings` and `ensure_config` already cover the required structure.
+
+Validation: `tests/core/test_config_depends.py` covers `env().value()` casting, `env()` as a dataclass default, and `Depends` returning the identical configured instance through FastAPI for `DatabaseConfig` and a plain dataclass.
