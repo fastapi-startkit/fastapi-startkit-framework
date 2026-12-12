@@ -3,7 +3,7 @@ from importlib.util import find_spec
 
 
 from fastapi_startkit.support import Provider
-from ..config.vite import ViteConfig, ViteSettings
+from ..config.vite import ViteConfig
 
 from ..middleware import ViteMiddleware
 from ..vite import Vite
