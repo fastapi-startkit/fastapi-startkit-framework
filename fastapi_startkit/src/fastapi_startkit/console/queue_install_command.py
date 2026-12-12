@@ -1,7 +1,7 @@
 from importlib.resources import files
 from importlib.util import find_spec
 from string import Template
-from typing import ClassVar
+from typing import ClassVar, override
 
 from cleo.helpers import option
 from cleo.io.inputs.option import Option
@@ -21,12 +21,14 @@ class QueueInstallCommand(InstallCommand):
         option("worker", "w", description="Install for a worker-only app without an HTTP server."),
     ]
 
+    @override
     def handle(self) -> int:
         status = super().handle()
         if status == 0:
             self.next_steps()
         return status
 
+    @override
     def publish(self) -> int:
         section = define_queue(web=True)
         substitutions = {"manages_http_lifespan": str(not self.option("worker"))}
