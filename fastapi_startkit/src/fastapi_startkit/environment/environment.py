@@ -114,7 +114,7 @@ def env(val: str, default: None, cast: bool) -> EnvValue | None: ...
 def env(val: str, default: T, cast: bool) -> str | T: ...
 
 
-class EnvField(Field):
+class EnvField(Field[typing.Any]):
     __slots__ = ()
 
     def value(self) -> object:

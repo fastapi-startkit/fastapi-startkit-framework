@@ -42,7 +42,6 @@ class MailConfig(Config):
     )
 
 
-
 @runtime_checkable
 class MailSettings(Protocol):
     @property

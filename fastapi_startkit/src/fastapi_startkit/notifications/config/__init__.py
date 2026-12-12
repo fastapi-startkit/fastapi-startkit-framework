@@ -11,7 +11,6 @@ class NotificationConfig(Config):
     connection: str | None = env("DB_NOTIFICATIONS_CONNECTION", None, cast=False)
 
 
-
 @runtime_checkable
 class NotificationSettings(Protocol):
     @property

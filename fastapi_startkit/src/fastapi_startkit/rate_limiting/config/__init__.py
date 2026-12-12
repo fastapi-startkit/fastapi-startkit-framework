@@ -10,7 +10,6 @@ class RateLimiterConfig(Config):
     store: str | None = env("RATE_LIMITER_STORE", None, cast=False)
 
 
-
 @runtime_checkable
 class RateLimiterSettings(Protocol):
     @property

@@ -44,7 +44,6 @@ class CacheConfig(Config):
     )
 
 
-
 @runtime_checkable
 class CacheSettings(Protocol):
     @property
@@ -57,4 +56,11 @@ class CacheSettings(Protocol):
     def stores(self) -> Mapping[str, Config]: ...
 
 
-__all__ = ["CacheSettings", "ArrayStoreConfig", "CacheConfig", "DatabaseStoreConfig", "FileStoreConfig", "RedisStoreConfig"]
+__all__ = [
+    "CacheSettings",
+    "ArrayStoreConfig",
+    "CacheConfig",
+    "DatabaseStoreConfig",
+    "FileStoreConfig",
+    "RedisStoreConfig",
+]

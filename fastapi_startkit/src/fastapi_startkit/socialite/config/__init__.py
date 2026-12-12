@@ -17,7 +17,6 @@ class ServicesConfig(Config):
     google: GoogleServiceConfig = field(default_factory=GoogleServiceConfig)
 
 
-
 @runtime_checkable
 class ServicesSettings(Protocol):
     @property
