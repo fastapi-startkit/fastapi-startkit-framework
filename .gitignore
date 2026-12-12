@@ -20,6 +20,7 @@ laravel-repo
 application
 .agents
 .uv_cache
-.claude/
+.claude/*
+!.claude/skills/
 **/.vscode/settings.json
 **/tests/browser/screenshots/
