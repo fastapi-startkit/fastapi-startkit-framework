@@ -18,54 +18,6 @@ FastAPI Startkit is a modular, provider-driven framework for building async Pyth
 
 Documentation for FastAPI Startkit can be found on the [FastAPI Startkit website](https://fastapi-startkit.github.io).
 
-## Installation
-
-Create a new application with the installer (requires [uv](https://docs.astral.sh/uv/)):
-
-```bash
-uvx fastapi-startkit init my-app
-```
-
-The installer asks which services, database, and frontend to set up, generates the project, and runs `uv sync`. Then start the server:
-
-```bash
-cd my-app
-uv run python artisan serve
-```
-
-Pass `.` to create the application in the current empty directory, or skip the prompts with options:
-
-```bash
-uvx fastapi-startkit init . --no-interaction
-uvx fastapi-startkit init my-app --app=web --frontend=react
-```
-
-| Option | Values |
-| --- | --- |
-| `--app` | `web` (default), `worker`, or `both` |
-| `--database` | `none`, `sqlite` (default), `postgres`, or `mysql` |
-| `--frontend` | `none` (default), `react`, or `vue` |
-| `--dry-run` | Show the plan without creating files |
-| `--no-deps` | Generate files without installing Python dependencies |
-| `-n`, `--no-interaction` | Use the defaults and option values without prompting |
-
-Run `uvx fastapi-startkit init --help` for the full reference.
-
-### Adding to an Existing Project
-
-```bash
-uv add fastapi-startkit
-```
-
-Optional extras enable additional capabilities:
-
-```bash
-fastapi-startkit[fastapi]    # FastAPI + Starlette
-fastapi-startkit[database]   # SQLAlchemy async ORM
-fastapi-startkit[vite]       # Jinja2 for Vite integration
-fastapi-startkit[ai]         # LangChain agents
-```
-
 ## Contributing
 
 Contributions are welcome. Please open an issue to discuss a change before sending a pull request.

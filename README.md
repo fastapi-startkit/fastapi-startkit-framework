@@ -22,22 +22,6 @@ FastAPI Startkit is a modular, provider-driven framework for building async Pyth
 
 Documentation for FastAPI Startkit can be found on the [FastAPI Startkit website](https://fastapi-startkit.github.io).
 
-## Getting Started
-
-Create a new application using the installer (requires [uv](https://docs.astral.sh/uv/)):
-
-```bash
-uvx fastapi-startkit init my-app
-cd my-app
-uv run python artisan serve
-```
-
-Or add the package to an existing project:
-
-```bash
-uv add fastapi-startkit
-```
-
 ## Contributing
 
 Contributions are welcome. Please open an issue to discuss a change before sending a pull request.
