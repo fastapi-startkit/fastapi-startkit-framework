@@ -174,7 +174,7 @@ class TestProviderLifecycle:
 
         class ConfiguredProvider(Provider):
             def register(self):
-                received_config.update(self.config)
+                received_config.update(self._config)
 
         Application(
             base_path=tmp_path,

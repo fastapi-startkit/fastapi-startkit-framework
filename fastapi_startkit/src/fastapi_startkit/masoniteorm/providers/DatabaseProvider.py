@@ -51,7 +51,7 @@ def settings_entry(source: object, settings: DatabaseSettings) -> dict[str, Any]
 
 class DatabaseProvider(Provider):
     def register(self):
-        source = cast(object, self.config) or DatabaseConfig()
+        source = cast(object, self._config) or DatabaseConfig()
         config = ensure_config("DatabaseProvider", with_default_migrations(source), DatabaseSettings)
         for name, connection in cast(Mapping[str, object], config.connections).items():
             if not isinstance(connection, DBConfig):

@@ -138,3 +138,27 @@ Package authors had to combine `resolve_config`, `merge_config_from` and manual 
 ### Validation
 
 `tests/core/test_validate_config.py`: binding under Protocol and class, tree merge, `TypeError` for partial and missing config, attribute reads outside routes, injection of the identical instance through FastAPI, and the no-FastAPI fallback.
+
+## 2026-12-12: `Provider.config()` lifecycle hook, `Provider._config`, two-arg `validate_config` and unregistered `Config.resolve`
+
+### Problem
+
+1. `Provider.__init__` stored the passed config on `self.config`, shadowing any `def config(self)` method on a subclass, and `Application.register_providers` never invoked `provider.config()` before `provider.register()`.
+2. `Provider.validate_config(protocol)` only accepted one argument, while package docs pass `self.validate_config(Settings, self._config)`.
+3. `Config.resolve(cls)` delegated to `Container.make(cls)` even when `cls` was unbound; `Container.resolve(cls)` then tried to DI-resolve `bool`, `float` and generic annotations (such as `DatabaseConfig.connections: dict[str, DBConfig]`), corrupting default values instead of instantiating the config class with its `env()` defaults.
+
+### Alternatives
+
+- **Run a separate `config()` pass across all providers before any `register()`.** Rejected: `ConfigurationProvider` is a default provider whose `register()` binds `"config"`; running user `config()` hooks before `ConfigurationProvider.register()` would fail inside `merge_config_from`.
+- **Keep `self.config` as an attribute and avoid a `config()` hook.** Rejected: separating config validation into `Provider.config()` keeps `register()` focused on service bindings and matches the package development documentation.
+
+### Decision
+
+- `Provider.__init__` stores the raw passed config on `self._config` and exposes a `config(self) -> Any` hook (default no-op). `Application.register_providers` calls `provider.config()` when it is callable, immediately before `provider.register()`, so external providers that still assign a data object to `self.config` continue to boot.
+- `Provider.validate_config(protocol, config=_UNSET)` accepts an optional explicit config source (defaulting to `self._config`), supporting both `validate_config(Settings)` and `validate_config(Settings, self._config)`.
+- `Config.resolve(config_class)` returns the container binding when `config_class` is bound (or swapped, or matched by `container.has` for non-Protocol classes) and otherwise instantiates `config_class()` directly so `env()` and dataclass defaults run cleanly.
+- `Application.add_middleware` accepts any ASGI middleware type (`type[Any]`) and `Provider.publishes` accepts `Mapping[str | Path, str]`.
+
+### Validation
+
+`tests/core/test_package_development.py`: `config()` runs before `register()` and `boot()`, `validate_config` accepts one or two arguments and rejects explicit `None`, unregistered `DatabaseConfig` and custom `env()` dataclasses resolve with their defaults, unregistered Protocols raise `TypeError`, and every package-development example (provider, `Depends`, routes, ASGI middleware, static assets, exception rendering, `provider:publish`, console command and `InstallCommand`) runs end to end.
