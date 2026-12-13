@@ -9,6 +9,13 @@ from fastapi_startkit import Config
 
 
 class ConfigTest(unittest.TestCase):
+    def setUp(self):
+        patcher = patch.dict(os.environ, {}, clear=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop("PYTEST_CURRENT_TEST", None)
+        os.environ.pop("APP_ENV", None)
+
     def test_redis_config_uses_typed_defaults_when_variables_are_absent(self):
         with patch.dict(os.environ, {}, clear=True):
             config = RedisConfig()
@@ -21,7 +28,6 @@ class ConfigTest(unittest.TestCase):
         self.assertIs(type(config.db), int)
 
     def test_it_loads_env_from_arguments(self):
-        os.environ.pop("PYTEST_CURRENT_TEST", None)
         from fastapi_startkit import Application
 
         # We initialize the application with no env, so it should load the default env
@@ -53,7 +59,6 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(RedisConfig().db, 0)
 
     def test_app_loads_env_data(self):
-        os.environ.pop("PYTEST_CURRENT_TEST", None)
         from bootstrap.application import app
 
         self.assertEqual(RedisConfig().host, "host.default")
@@ -76,7 +81,11 @@ class ConfigTest(unittest.TestCase):
 
 class ConfigFacadeTest(unittest.TestCase):
     def setUp(self):
+        patcher = patch.dict(os.environ, {}, clear=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         os.environ.pop("PYTEST_CURRENT_TEST", None)
+        os.environ.pop("APP_ENV", None)
         from fastapi_startkit import Application
 
         self.app = Application(base_path=Path(__file__).resolve().parent.parent)
