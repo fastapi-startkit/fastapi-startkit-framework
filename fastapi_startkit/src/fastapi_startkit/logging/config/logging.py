@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+from typing import Protocol, runtime_checkable
 from dataclasses import field
 from fastapi_startkit.configuration import Config
 import dataclasses
@@ -24,3 +26,15 @@ class LoggingConfig(Config):
             ),
         }
     )
+
+
+@runtime_checkable
+class LoggingSettings(Protocol):
+    @property
+    def default(self) -> str: ...
+
+    @property
+    def level(self) -> str: ...
+
+    @property
+    def channels(self) -> Mapping[str, Config]: ...

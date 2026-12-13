@@ -4,7 +4,7 @@ from typing import override
 from fastapi_startkit.cache import ArrayStore, Repository
 from fastapi_startkit.support import Provider
 
-from .config import RateLimiterConfig
+from .config import RateLimiterConfig, RateLimiterSettings
 from .limiter import RateLimiter
 
 
@@ -13,7 +13,7 @@ class RateLimiterProvider(Provider):
 
     @override
     def register(self) -> None:
-        self.merge_config_from(self.resolve_config(RateLimiterConfig), self.provider_key)
+        self.merge_config_from(self.resolve_config(RateLimiterConfig, RateLimiterSettings), self.provider_key)
         self.app.bind("rate_limiter", RateLimiter(self.cache))
 
     def cache(self) -> Repository:

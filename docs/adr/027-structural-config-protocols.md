@@ -82,6 +82,29 @@ Limitation of plain dataclasses: `env()` returns a `dataclasses.field`, so it wo
 - `example/agents/config/database.py` drops the base class.
 - Follow-ups: installer stubs still generate `class X(BaseX)`, the documentation site, re-exporting `DatabaseSettings`/`AppSettings` from package `__init__` modules, `env()` resolution for plain dataclasses, and reading `migrations.table` in `MigrationModel`/`Migrator`.
 
+## 2026-12-12: Settings protocols for every framework config
+
+### Problem
+
+Only application and database settings had a Protocol. The other twelve configs the framework consumes (AI, broadcasting, cache, FastAPI, logging, mail, notifications, rate limiting, Redis, socialite services, storage, Vite) were read through `Provider.resolve_config`, which merged any dataclass, model or dict over the defaults. A config of the wrong shape (an unrelated dataclass, a plain object, a string) either crashed with `'X' object is not a mapping` or was silently ignored.
+
+### Alternatives
+
+- **Require the full Protocol on every source, as `DatabaseProvider` does.** Rejected: released applications and the framework's own tests pass partial dataclasses and dicts that rely on the provider filling the rest from the default config; requiring every member would break them.
+- **Check the merged result against the Protocol.** Rejected: the merge always starts from the complete default config, so the check can never fail.
+- **One shared base Protocol.** Rejected: the configs share no members beyond what each Protocol already lists.
+- **A Protocol per config, colocated with the config, checked by `resolve_config` as a shape guard.** Chosen.
+
+### Decision
+
+- Each config module defines a `runtime_checkable` read-only Protocol next to its dataclass: `AISettings`, `BroadcastingSettings`, `CacheSettings`, `FastAPISettings`, `LoggingSettings`, `MailSettings`, `NotificationSettings`, `RateLimiterSettings`, `RedisSettings`, `ServicesSettings`, `StorageSettings` and `ViteSettings`. With `AppSettings` and `DatabaseSettings` every framework config has one. The existing `*Config` dataclasses satisfy them unchanged, so `env()` and `Config` behaviour is untouched.
+- `Provider.resolve_config(default, settings=None)` takes the Protocol. When a source is configured it must be a dataclass, model or dict that provides at least one of the Protocol's members (read with `protocol_members`); anything else raises `TypeError("<Provider> requires <Protocol>; ...")` listing the members. Missing members still come from the default config. All framework providers pass their Protocol. Third-party providers that omit the argument are unchanged.
+- `DatabaseProvider` and `DatabaseManager` keep the stricter `ensure_config` check because they use the object as-is rather than merging it.
+
+### Validation
+
+`tests/core/test_config_protocols.py`: every framework config instance satisfies its Protocol, `ensure_config` rejects an empty object for each Protocol and names its members, `resolve_config` merges a full plain dataclass, accepts partial dataclasses and dicts, and rejects an unrelated dataclass, an unrelated dict, an attribute-only namespace and a string.
+
 ## 2026-12-12: `env().value()`, `Config.resolve` and `Depends(ConfigClass)`
 
 Problem: reading a resolved `env()` value outside a dataclass needed the separate `value(env(...))` helper, and route handlers had no typed way to receive the application's config object (`Config.get("database")` is untyped; `app.make(DatabaseConfig)` autowires a fresh instance).
@@ -94,3 +117,24 @@ Decision:
 - No new config protocol: `DatabaseSettings` and `ensure_config` already cover the required structure.
 
 Validation: `tests/core/test_config_depends.py` covers `env().value()` casting, `env()` as a dataclass default, and `Depends` returning the identical configured instance through FastAPI for `DatabaseConfig` and a plain dataclass.
+
+## 2026-12-12: `Provider.validate_config` and `Depends` usable anywhere
+
+### Problem
+
+Package authors had to combine `resolve_config`, `merge_config_from` and manual container binds to register a validated config, and `Depends(ConfigClass)` only worked as a FastAPI parameter default, so providers, commands and queue workers could not read the same config through it.
+
+### Alternatives
+
+- **Extend `resolve_config` to bind.** Rejected: it is lenient by design (partial sources merge over defaults); a package that requires a complete config needs the strict `ensure_config` check.
+- **Make `Depends` return the instance only when no request is active.** Rejected: route defaults are evaluated at import time, outside any request, so the marker would be lost.
+- **A marker that forwards attribute access to the registered config, resolved lazily.** Chosen.
+
+### Decision
+
+- `Provider.validate_config(protocol) -> T` runs `ensure_config` on the config the application passed (a missing config fails like a non-conforming one), merges its values into the config tree under `provider_key`, and binds the object in the container under the Protocol and under its own class when that differs. `resolve_config` stays for lenient providers.
+- `fastapi_startkit.Depends(cls)` returns a `fastapi.params.Depends` subclass whose dependency resolves `Config.resolve(cls)` and whose attribute access forwards to the same instance, so `Depends(Settings).timeout` works in providers, commands and workers while `x: Settings = Depends(Settings)` still injects the instance in routes. Without FastAPI installed it returns the resolved instance directly.
+
+### Validation
+
+`tests/core/test_validate_config.py`: binding under Protocol and class, tree merge, `TypeError` for partial and missing config, attribute reads outside routes, injection of the identical instance through FastAPI, and the no-FastAPI fallback.

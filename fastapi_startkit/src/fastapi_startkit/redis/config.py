@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+from typing import Protocol, runtime_checkable
 import os
 import re
 from dataclasses import dataclass, field
@@ -38,3 +40,15 @@ class RedisConfig(Config):
             "cache": RedisConnectionConfig(database=env("REDIS_CACHE_DB", 1)),
         }
     )
+
+
+@runtime_checkable
+class RedisSettings(Protocol):
+    @property
+    def client(self) -> str: ...
+
+    @property
+    def options(self) -> object: ...
+
+    @property
+    def connections(self) -> Mapping[str, RedisConnectionConfig]: ...

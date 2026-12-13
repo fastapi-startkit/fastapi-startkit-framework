@@ -13,9 +13,9 @@ class ViteProvider(Provider):
     provider_key = "vite"
 
     def register(self) -> None:
-        from ..config.vite import ViteConfig
+        from ..config.vite import ViteConfig, ViteSettings
 
-        config = self.resolve_config(ViteConfig)
+        config = self.resolve_config(ViteConfig, ViteSettings)
         self.merge_config_from(config, self.provider_key)
 
         config = ViteConfig(**config)

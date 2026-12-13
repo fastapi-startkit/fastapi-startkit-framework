@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+from typing import Protocol, runtime_checkable
 from fastapi_startkit.configuration import Config
 from dataclasses import dataclass, field
 
@@ -35,3 +37,24 @@ class AIConfig(Config):
             "meta": MetaConfig(),
         }
     )
+
+
+@runtime_checkable
+class AISettings(Protocol):
+    @property
+    def default(self) -> str: ...
+
+    @property
+    def default_image(self) -> str: ...
+
+    @property
+    def default_audio(self) -> str: ...
+
+    @property
+    def default_transcribe(self) -> str: ...
+
+    @property
+    def default_embeddings(self) -> str: ...
+
+    @property
+    def providers(self) -> Mapping[str, Config]: ...
