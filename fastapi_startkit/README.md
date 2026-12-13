@@ -68,7 +68,7 @@ fastapi-startkit[ai]         # LangChain agents
 
 ## Contributing
 
-Thank you for considering contributing to FastAPI Startkit! Please open an issue or submit a pull request on [GitHub](https://github.com/fastapi-startkit/fastapi-startkit-framework).
+Contributions are welcome. Please open an issue to discuss a change before sending a pull request.
 
 ## Code of Conduct
 

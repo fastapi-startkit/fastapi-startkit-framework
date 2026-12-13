@@ -40,13 +40,7 @@ uv add fastapi-startkit
 
 ## Contributing
 
-Thank you for considering contributing to FastAPI Startkit! Please open an issue or submit a pull request on GitHub.
-
-After cloning the repository, activate the git hooks so the pre-commit hook runs `ruff check --fix` on the core package before every commit:
-
-```bash
-git config core.hooksPath .githooks
-```
+Contributions are welcome. Please open an issue to discuss a change before sending a pull request.
 
 ## Code of Conduct
 
