@@ -8,6 +8,7 @@
 
 <p align="center">
     <a href="https://github.com/fastapi-startkit/fastapi-startkit-framework/actions/workflows/test.yml"><img src="https://github.com/fastapi-startkit/fastapi-startkit-framework/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+    <a href="https://codecov.io/gh/fastapi-startkit/fastapi-startkit-framework"><img src="https://codecov.io/gh/fastapi-startkit/fastapi-startkit-framework/branch/main/graph/badge.svg" alt="Code Coverage"></a>
     <a href="https://pypi.org/project/fastapi-startkit/"><img src="https://img.shields.io/pypi/dm/fastapi-startkit.svg" alt="Monthly Downloads"></a>
     <a href="https://pypi.org/project/fastapi-startkit/"><img src="https://img.shields.io/pypi/v/fastapi-startkit.svg" alt="Latest Stable Version"></a>
     <a href="LICENSE"><img src="https://img.shields.io/pypi/l/fastapi-startkit.svg" alt="License"></a>
@@ -36,18 +37,6 @@ Or add the package to an existing project:
 ```bash
 uv add fastapi-startkit
 ```
-
-### Python Versions
-
-Python 3.12, 3.13, 3.14, and 3.15 are supported. The `fastapi-startkit[ai]` extra cannot be installed on Python 3.15 or newer yet because its `langgraph` dependency requires `ormsgpack`, which does not yet support 3.15. Use Python 3.14 or older for the `ai` extra.
-
-### Repository Structure
-
-| Directory | Description |
-| --- | --- |
-| `fastapi_startkit/` | Core framework package published as [`fastapi-startkit`](https://pypi.org/project/fastapi-startkit/) on PyPI |
-| `example/` | Standalone example applications demonstrating framework features |
-| `docs/` | Architecture Decision Records (ADRs) |
 
 ## Contributing
 
