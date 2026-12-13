@@ -46,7 +46,8 @@ class QueueInstallCommand(InstallCommand):
         self.line("")
         self.line("Next steps:")
         if find_spec("taskiq") is None or find_spec("taskiq_redis") is None:
-            self.line(f"  Install the queue dependencies: <info>uv add {' '.join(section.dependencies)}</info>")
+            deps = " ".join(f'"{dependency}"' for dependency in section.dependencies)
+            self.line(f"  Install the queue dependencies: <info>uv add {deps}</info>")
         self.line("  Add to .env:")
         for key, value in section.environment.items():
             self.line(f"    {key}={value}")

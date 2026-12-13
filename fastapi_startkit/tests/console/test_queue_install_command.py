@@ -113,4 +113,4 @@ def test_suggests_dependencies_when_taskiq_is_missing(app, monkeypatch):
 
     output = run(app).io.fetch_output()
 
-    assert "uv add taskiq" in output
+    assert 'uv add "taskiq>=0.11,<1" "taskiq-redis>=1,<2"' in output
