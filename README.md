@@ -14,8 +14,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/pypi/l/fastapi-startkit.svg" alt="License"></a>
 </p>
 
-> [!NOTE]
-> FastAPI is a registered trademark of Sebastián Ramírez (`@tiangolo`). This is an independent community project and is not affiliated with, endorsed by, or sponsored by FastAPI or FastAPI Labs.
+> **Trademark Notice:** FastAPI is a registered trademark of Sebastián Ramírez (`@tiangolo`). This is an independent community project and is not affiliated with, endorsed by, or sponsored by FastAPI or FastAPI Labs.
 
 ## Introduction
 
