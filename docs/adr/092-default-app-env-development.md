@@ -18,7 +18,7 @@ Accepted.
 
 ## Decision
 
-When nothing determines the environment, resolve to `development`. Precedence is unchanged: pytest (`testing`), explicit `env` argument, `--env` flag, process `APP_ENV`, `.env`'s `APP_ENV`, then the `development` default. `Application.load_environment()` pins the resolved value, so `APP_ENV` is then `development` for config.
+When nothing determines the environment, resolve to `development`. Precedence is unchanged: pytest (`testing`), explicit `env` argument, `--env` flag, process `APP_ENV`, `.env`'s `APP_ENV`, then the `development` default. Resolution only decides the name: it reads `--env` (stripping it from `sys.argv`), process `APP_ENV` and the `APP_ENV` value in `.env` without applying any file or touching `os.environ`. `Application.load_environment()` pins the resolved value, so `APP_ENV` is then `development` for config.
 
 ## Validation
 

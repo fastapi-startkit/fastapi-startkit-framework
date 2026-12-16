@@ -239,3 +239,10 @@ class ResolveEnvironmentTest(unittest.TestCase):
     def test_pytest_detection_returns_testing(self):
         os.environ["PYTEST_CURRENT_TEST"] = "x"
         self.assertEqual(Environment.resolve_environment(base_path=self.base), "testing")
+
+    def test_resolving_does_not_modify_the_process_environment(self):
+        (self.base / ".env").write_text("APP_ENV=staging\nOTHER=1\n")
+        with mock.patch.object(sys, "argv", ["artisan", "--env=local"]):
+            Environment.resolve_environment(base_path=self.base)
+        self.assertNotIn("APP_ENV", os.environ)
+        self.assertNotIn("OTHER", os.environ)
