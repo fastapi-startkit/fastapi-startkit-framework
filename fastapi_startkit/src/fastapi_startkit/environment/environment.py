@@ -15,7 +15,7 @@ T = TypeVar("T")
 U = TypeVar("U")
 EnvValue = str | int | bool
 _UNSET = object()
-DEFAULT_ENVIRONMENT = "development"
+DEFAULT_ENVIRONMENT = "local"
 _BOOLEANS: dict[str, bool] = {"true": True, "True": True, "false": False, "False": False}
 _loaded_from_files: dict[str, set[str]] = {}
 

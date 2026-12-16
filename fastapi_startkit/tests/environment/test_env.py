@@ -211,12 +211,12 @@ class ResolveEnvironmentTest(unittest.TestCase):
         argv.start()
         self.addCleanup(argv.stop)
 
-    def test_defaults_to_development_without_env_file(self):
-        self.assertEqual(Environment.resolve_environment(base_path=self.base), "development")
+    def test_defaults_to_local_without_env_file(self):
+        self.assertEqual(Environment.resolve_environment(base_path=self.base), "local")
 
-    def test_defaults_to_development_when_env_file_lacks_app_env(self):
+    def test_defaults_to_local_when_env_file_lacks_app_env(self):
         (self.base / ".env").write_text("OTHER=1\n")
-        self.assertEqual(Environment.resolve_environment(base_path=self.base), "development")
+        self.assertEqual(Environment.resolve_environment(base_path=self.base), "local")
 
     def test_env_file_app_env_is_used(self):
         (self.base / ".env").write_text("APP_ENV=staging\n")
@@ -233,8 +233,8 @@ class ResolveEnvironmentTest(unittest.TestCase):
 
     def test_cli_env_flag_wins(self):
         (self.base / ".env").write_text("APP_ENV=staging\n")
-        with mock.patch.object(sys, "argv", ["artisan", "--env=local"]):
-            self.assertEqual(Environment.resolve_environment(base_path=self.base), "local")
+        with mock.patch.object(sys, "argv", ["artisan", "--env=qa"]):
+            self.assertEqual(Environment.resolve_environment(base_path=self.base), "qa")
 
     def test_pytest_detection_returns_testing(self):
         os.environ["PYTEST_CURRENT_TEST"] = "x"
@@ -242,7 +242,7 @@ class ResolveEnvironmentTest(unittest.TestCase):
 
     def test_resolving_does_not_modify_the_process_environment(self):
         (self.base / ".env").write_text("APP_ENV=staging\nOTHER=1\n")
-        with mock.patch.object(sys, "argv", ["artisan", "--env=local"]):
+        with mock.patch.object(sys, "argv", ["artisan", "--env=qa"]):
             Environment.resolve_environment(base_path=self.base)
         self.assertNotIn("APP_ENV", os.environ)
         self.assertNotIn("OTHER", os.environ)
