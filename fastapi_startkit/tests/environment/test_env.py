@@ -246,3 +246,21 @@ class ResolveEnvironmentTest(unittest.TestCase):
             Environment.resolve_environment(base_path=self.base)
         self.assertNotIn("APP_ENV", os.environ)
         self.assertNotIn("OTHER", os.environ)
+
+    def test_cli_env_flag_with_separate_value_wins_and_is_removed_from_argv(self):
+        with mock.patch.object(sys, "argv", ["artisan", "--env", "qa", "migrate"]):
+            self.assertEqual(Environment.resolve_environment(base_path=self.base), "qa")
+            self.assertEqual(sys.argv, ["artisan", "migrate"])
+
+    def test_cli_env_equals_flag_is_removed_from_argv(self):
+        with mock.patch.object(sys, "argv", ["artisan", "--env=qa", "migrate"]):
+            Environment.resolve_environment(base_path=self.base)
+            self.assertEqual(sys.argv, ["artisan", "migrate"])
+
+    def test_trailing_env_flag_without_value_is_ignored(self):
+        with mock.patch.object(sys, "argv", ["artisan", "--env"]):
+            self.assertEqual(Environment.resolve_environment(base_path=self.base), "local")
+
+    def test_missing_base_path_raises_type_error_when_nothing_else_resolves(self):
+        with self.assertRaisesRegex(TypeError, "base_path is required"):
+            Environment.resolve_environment()
