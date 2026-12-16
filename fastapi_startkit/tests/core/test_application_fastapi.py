@@ -1,4 +1,6 @@
+import sys
 import unittest
+import unittest.mock
 import warnings
 
 from fastapi import FastAPI
@@ -42,6 +44,12 @@ class ApplicationFastAPITest(unittest.TestCase):
         self.assertIsNone(application._fastapi)
         with self.assertWarns(DeprecationWarning):
             self.assertIsInstance(application.fastapi, FastAPI)
+
+    def test_missing_fastapi_package_raises(self):
+        application = Application()
+        with unittest.mock.patch.dict(sys.modules, {"fastapi": None}):
+            with self.assertRaisesRegex(RuntimeError, "FastAPI is not installed"):
+                application.fastapi
 
     def test_provided_instance_does_not_warn(self):
         with warnings.catch_warnings():
