@@ -16,13 +16,10 @@ class FastAPIProvider(Provider):
         config = self.resolve_config(FastAPIConfig, FastAPISettings)
         self.merge_config_from(config, self.provider_key)
 
-        fastapi = FastAPI(
-            title=config["title"],
-            version="1.0.0",
-        )
+        fastapi = self.app.fastapi if self.app.has_fastapi() else FastAPI(title=config["title"], version="1.0.0")
         document_query_input(fastapi)
 
-        self.app.use_fastapi(fastapi)
+        self.app.set_fastapi(fastapi)
 
     def boot(self):
         import os
