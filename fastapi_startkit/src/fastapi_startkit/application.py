@@ -47,6 +47,7 @@ class Application(Container, Generic[TConfig]):
         providers=None,
         config: Type[TConfig] | None = None,
         exception_handler: Type[ExceptionHandler] | None = None,
+        fastapi: "FastAPI | None" = None,
     ):
         super().__init__()
 
@@ -77,7 +78,7 @@ class Application(Container, Generic[TConfig]):
         self.resolve_environment()
         self.configure_config()
         self.configure_paths()
-        self._fastapi: Optional["FastAPI"] = None
+        self._fastapi: Optional["FastAPI"] = fastapi
         self.register_providers()
         self.load_providers()
 
@@ -125,6 +126,13 @@ class Application(Container, Generic[TConfig]):
         return self
 
     def use_fastapi(self, fastapi: "FastAPI"):
+        warnings.warn(
+            "Application.use_fastapi() is deprecated and will be removed in 1.0. "
+            "Routes and middleware that providers attached to the previous FastAPI instance are lost "
+            "when it is swapped. Pass the instance with Application(fastapi=...) instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         self._fastapi = fastapi
         return self
 
@@ -193,6 +201,12 @@ class Application(Container, Generic[TConfig]):
                 from fastapi import FastAPI
             except ImportError:
                 raise RuntimeError("FastAPI is not installed. Install it with: pip install fastapi")
+            warnings.warn(
+                "Implicitly creating a FastAPI instance is deprecated and will be removed in 1.0. "
+                "Pass one with Application(fastapi=...) or register FastAPIProvider.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
             self._fastapi = FastAPI()
         # Making the type hint work
         assert self._fastapi is not None
