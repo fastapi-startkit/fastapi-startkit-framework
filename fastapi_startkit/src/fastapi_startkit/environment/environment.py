@@ -15,35 +15,31 @@ T = TypeVar("T")
 U = TypeVar("U")
 EnvValue = str | int | bool
 _UNSET = object()
+DEFAULT_ENVIRONMENT = "local"
 _BOOLEANS: dict[str, bool] = {"true": True, "True": True, "false": False, "False": False}
 _loaded_from_files: dict[str, set[str]] = {}
 
 
 class Environment:
     @staticmethod
-    def resolve_environment(base_path: Path | None = None, env: str | None = None):
-        Environment.resolve_environment_from_argument()
+    def resolve_environment(base_path: Path | None = None, env: str | None = None) -> str:
+        argument = Environment.resolve_environment_from_argument()
 
         if "PYTEST_CURRENT_TEST" in os.environ:
             return "testing"
 
-        if env:
-            return env
+        return (
+            env
+            or argument
+            or os.environ.get("APP_ENV")
+            or Environment._declared_in_base_file(base_path)
+            or DEFAULT_ENVIRONMENT
+        )
 
-        if os.environ.get("APP_ENV"):
-            return os.environ["APP_ENV"]
-
+    @staticmethod
+    def _declared_in_base_file(base_path: Path | None) -> str | None:
         path = Environment._require_base_path(base_path) / ".env"
-        if not path.exists():
-            raise ValueError("Unable to determine environment.")
-
-        Environment._apply(path)
-
-        env = os.environ.get("APP_ENV")
-        if not env:
-            raise ValueError("APP_ENV not set after loading .env")
-
-        return env
+        return dotenv_values(path).get("APP_ENV") if path.exists() else None
 
     @staticmethod
     def _require_base_path(base_path: Path | None) -> Path:
@@ -82,19 +78,17 @@ class Environment:
         return current is not None and current not in _loaded_from_files.get(key, ())
 
     @staticmethod
-    def resolve_environment_from_argument():
-        """Parse --env=<value> or --env <value> from sys.argv, set APP_ENV,
-        and remove the tokens so downstream CLI parsers (e.g. cleo) never see them."""
+    def resolve_environment_from_argument() -> str | None:
         args = sys.argv[1:]
         for i, arg in enumerate(args):
             if arg.startswith("--env="):
-                Environment.pin("APP_ENV", arg.split("=", 1)[1])
                 del sys.argv[i + 1]
-                break
+                return arg.split("=", 1)[1]
             if arg == "--env" and i + 1 < len(args):
-                Environment.pin("APP_ENV", args[i + 1])
+                value = args[i + 1]
                 del sys.argv[i + 1 : i + 3]
-                break
+                return value
+        return None
 
 
 @overload

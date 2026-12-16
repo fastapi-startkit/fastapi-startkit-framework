@@ -196,3 +196,71 @@ class EnvironmentBasePathTest(unittest.TestCase):
         with mock.patch.dict(os.environ, cleared, clear=True), mock.patch.object(sys, "argv", ["artisan"]):
             with self.assertRaisesRegex(TypeError, "base_path is required"):
                 Environment.resolve_environment()
+
+
+class ResolveEnvironmentTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        cleared = {k: v for k, v in os.environ.items() if k not in ("PYTEST_CURRENT_TEST", "APP_ENV")}
+        patcher = mock.patch.dict(os.environ, cleared, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        argv = mock.patch.object(sys, "argv", ["artisan"])
+        argv.start()
+        self.addCleanup(argv.stop)
+
+    def test_defaults_to_local_without_env_file(self):
+        self.assertEqual(Environment.resolve_environment(base_path=self.base), "local")
+
+    def test_defaults_to_local_when_env_file_lacks_app_env(self):
+        (self.base / ".env").write_text("OTHER=1\n")
+        self.assertEqual(Environment.resolve_environment(base_path=self.base), "local")
+
+    def test_env_file_app_env_is_used(self):
+        (self.base / ".env").write_text("APP_ENV=staging\n")
+        self.assertEqual(Environment.resolve_environment(base_path=self.base), "staging")
+
+    def test_process_app_env_wins_over_env_file(self):
+        (self.base / ".env").write_text("APP_ENV=staging\n")
+        os.environ["APP_ENV"] = "production"
+        self.assertEqual(Environment.resolve_environment(base_path=self.base), "production")
+
+    def test_explicit_env_argument_wins(self):
+        os.environ["APP_ENV"] = "production"
+        self.assertEqual(Environment.resolve_environment(base_path=self.base, env="qa"), "qa")
+
+    def test_cli_env_flag_wins(self):
+        (self.base / ".env").write_text("APP_ENV=staging\n")
+        with mock.patch.object(sys, "argv", ["artisan", "--env=qa"]):
+            self.assertEqual(Environment.resolve_environment(base_path=self.base), "qa")
+
+    def test_pytest_detection_returns_testing(self):
+        os.environ["PYTEST_CURRENT_TEST"] = "x"
+        self.assertEqual(Environment.resolve_environment(base_path=self.base), "testing")
+
+    def test_resolving_does_not_modify_the_process_environment(self):
+        (self.base / ".env").write_text("APP_ENV=staging\nOTHER=1\n")
+        with mock.patch.object(sys, "argv", ["artisan", "--env=qa"]):
+            Environment.resolve_environment(base_path=self.base)
+        self.assertNotIn("APP_ENV", os.environ)
+        self.assertNotIn("OTHER", os.environ)
+
+    def test_cli_env_flag_with_separate_value_wins_and_is_removed_from_argv(self):
+        with mock.patch.object(sys, "argv", ["artisan", "--env", "qa", "migrate"]):
+            self.assertEqual(Environment.resolve_environment(base_path=self.base), "qa")
+            self.assertEqual(sys.argv, ["artisan", "migrate"])
+
+    def test_cli_env_equals_flag_is_removed_from_argv(self):
+        with mock.patch.object(sys, "argv", ["artisan", "--env=qa", "migrate"]):
+            Environment.resolve_environment(base_path=self.base)
+            self.assertEqual(sys.argv, ["artisan", "migrate"])
+
+    def test_trailing_env_flag_without_value_is_ignored(self):
+        with mock.patch.object(sys, "argv", ["artisan", "--env"]):
+            self.assertEqual(Environment.resolve_environment(base_path=self.base), "local")
+
+    def test_missing_base_path_raises_type_error_when_nothing_else_resolves(self):
+        with self.assertRaisesRegex(TypeError, "base_path is required"):
+            Environment.resolve_environment()
