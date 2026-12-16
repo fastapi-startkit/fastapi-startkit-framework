@@ -31,9 +31,6 @@ class Environment:
         if env:
             return env
 
-        if os.environ.get("APP_ENV"):
-            return os.environ["APP_ENV"]
-
         Environment._apply(Environment._require_base_path(base_path) / ".env")
 
         return os.environ.get("APP_ENV") or DEFAULT_ENVIRONMENT
