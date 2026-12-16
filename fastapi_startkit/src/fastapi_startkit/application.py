@@ -133,14 +133,8 @@ class Application(Container, Generic[TConfig]):
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.set_fastapi(fastapi)
-
-    def set_fastapi(self, fastapi: "FastAPI"):
         self._fastapi = fastapi
         return self
-
-    def has_fastapi(self) -> bool:
-        return self._fastapi is not None
 
     def use_base_path(self, path: str):
         return self.base_path / path

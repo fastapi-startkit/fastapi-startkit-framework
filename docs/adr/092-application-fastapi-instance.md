@@ -18,8 +18,8 @@ Apps that already own a `FastAPI()` (routes, middleware) could not hand it to `A
 Option 4.
 
 - `Application(fastapi=...)` binds the instance before providers register, so providers attach routes, middleware and exception handlers to it. `application.fastapi` returns that same object.
-- `FastAPIProvider.register()` reuses the bound instance (`Application.has_fastapi()`) instead of creating a new one.
-- `use_fastapi(fastapi)` is deprecated (`DeprecationWarning`, removal in 1.0). Application construction boots providers, so a later swap loses the routes and middleware they attached to the earlier instance. It still sets the instance and returns `self`. Internal callers use the non-deprecated `set_fastapi()`.
+- `FastAPIProvider.register()` reuses the bound instance instead of creating a new one.
+- `use_fastapi(fastapi)` is deprecated (`DeprecationWarning`, removal in 1.0). Application construction boots providers, so a later swap loses the routes and middleware they attached to the earlier instance. It still sets the instance and returns `self`. `FastAPIProvider` assigns the instance it creates directly, so it does not trigger the warning; no new public method is added.
 - Lazily creating a bare `FastAPI()` on first `application.fastapi` access when nothing was passed or registered is deprecated (`DeprecationWarning`, removal in 1.0). Raising immediately was rejected as breaking for apps relying on the implicit instance.
 - `fastapi` is only imported under `TYPE_CHECKING`, so the package works without the `[fastapi]` extra.
 - `Application[AppConfig](providers=[...])` and `(Provider, Config)` tuples already work and are unchanged; `DatabaseProvider` was already exported from `fastapi_startkit.masoniteorm`.

@@ -35,11 +35,11 @@ class ApplicationFastAPITest(unittest.TestCase):
         fastapi = make_fastapi()
         application = Application[AppConfig](fastapi=fastapi)
         self.assertIs(application.fastapi, fastapi)
-        self.assertTrue(application.has_fastapi())
+        self.assertIsNotNone(application._fastapi)
 
     def test_default_has_no_fastapi_until_accessed(self):
         application = Application()
-        self.assertFalse(application.has_fastapi())
+        self.assertIsNone(application._fastapi)
         with self.assertWarns(DeprecationWarning):
             self.assertIsInstance(application.fastapi, FastAPI)
 
@@ -76,12 +76,6 @@ class ApplicationFastAPITest(unittest.TestCase):
             result = application.use_fastapi(fastapi)
         self.assertIs(result, application)
         self.assertIs(application.fastapi, fastapi)
-
-    def test_set_fastapi_does_not_warn(self):
-        application = Application()
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            application.set_fastapi(make_fastapi())
 
     def test_fastapi_provider_does_not_warn(self):
         with warnings.catch_warnings():
