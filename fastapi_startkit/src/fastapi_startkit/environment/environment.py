@@ -15,6 +15,7 @@ T = TypeVar("T")
 U = TypeVar("U")
 EnvValue = str | int | bool
 _UNSET = object()
+DEFAULT_ENVIRONMENT = "development"
 _BOOLEANS: dict[str, bool] = {"true": True, "True": True, "false": False, "False": False}
 _loaded_from_files: dict[str, set[str]] = {}
 
@@ -33,17 +34,9 @@ class Environment:
         if os.environ.get("APP_ENV"):
             return os.environ["APP_ENV"]
 
-        path = Environment._require_base_path(base_path) / ".env"
-        if not path.exists():
-            raise ValueError("Unable to determine environment.")
+        Environment._apply(Environment._require_base_path(base_path) / ".env")
 
-        Environment._apply(path)
-
-        env = os.environ.get("APP_ENV")
-        if not env:
-            raise ValueError("APP_ENV not set after loading .env")
-
-        return env
+        return os.environ.get("APP_ENV") or DEFAULT_ENVIRONMENT
 
     @staticmethod
     def _require_base_path(base_path: Path | None) -> Path:

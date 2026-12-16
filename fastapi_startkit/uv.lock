@@ -892,7 +892,7 @@ wheels = [
 
 [[package]]
 name = "fastapi-startkit"
-version = "0.78.2"
+version = "0.78.3"
 source = { editable = "." }
 dependencies = [
     { name = "cleo" },

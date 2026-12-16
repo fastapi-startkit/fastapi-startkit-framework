@@ -196,3 +196,46 @@ class EnvironmentBasePathTest(unittest.TestCase):
         with mock.patch.dict(os.environ, cleared, clear=True), mock.patch.object(sys, "argv", ["artisan"]):
             with self.assertRaisesRegex(TypeError, "base_path is required"):
                 Environment.resolve_environment()
+
+
+class ResolveEnvironmentTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        cleared = {k: v for k, v in os.environ.items() if k not in ("PYTEST_CURRENT_TEST", "APP_ENV")}
+        patcher = mock.patch.dict(os.environ, cleared, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        argv = mock.patch.object(sys, "argv", ["artisan"])
+        argv.start()
+        self.addCleanup(argv.stop)
+
+    def test_defaults_to_development_without_env_file(self):
+        self.assertEqual(Environment.resolve_environment(base_path=self.base), "development")
+
+    def test_defaults_to_development_when_env_file_lacks_app_env(self):
+        (self.base / ".env").write_text("OTHER=1\n")
+        self.assertEqual(Environment.resolve_environment(base_path=self.base), "development")
+
+    def test_env_file_app_env_is_used(self):
+        (self.base / ".env").write_text("APP_ENV=staging\n")
+        self.assertEqual(Environment.resolve_environment(base_path=self.base), "staging")
+
+    def test_process_app_env_wins_over_env_file(self):
+        (self.base / ".env").write_text("APP_ENV=staging\n")
+        os.environ["APP_ENV"] = "production"
+        self.assertEqual(Environment.resolve_environment(base_path=self.base), "production")
+
+    def test_explicit_env_argument_wins(self):
+        os.environ["APP_ENV"] = "production"
+        self.assertEqual(Environment.resolve_environment(base_path=self.base, env="qa"), "qa")
+
+    def test_cli_env_flag_wins(self):
+        (self.base / ".env").write_text("APP_ENV=staging\n")
+        with mock.patch.object(sys, "argv", ["artisan", "--env=local"]):
+            self.assertEqual(Environment.resolve_environment(base_path=self.base), "local")
+
+    def test_pytest_detection_returns_testing(self):
+        os.environ["PYTEST_CURRENT_TEST"] = "x"
+        self.assertEqual(Environment.resolve_environment(base_path=self.base), "testing")
