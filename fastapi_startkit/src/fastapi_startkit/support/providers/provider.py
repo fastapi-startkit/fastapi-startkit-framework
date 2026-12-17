@@ -1,4 +1,4 @@
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import fields, is_dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -9,6 +9,7 @@ from fastapi_startkit.support.dataclass import Dataclass
 
 if TYPE_CHECKING:
     from fastapi_startkit.application import Application, AppConfig
+    from fastapi_startkit.console.command import Command
 
 _UNSET = object()
 
@@ -114,7 +115,7 @@ class Provider:
             self.app.bind(type(validated), validated)
         return validated
 
-    def merge_config_from(self, source: str | dict, provider_key: str) -> None:
+    def merge_config_from(self, source: str | dict[str, Any], provider_key: str) -> None:
         self.app.make("config").merge_with(provider_key, source)
 
     def publishes(
@@ -122,5 +123,5 @@ class Provider:
     ) -> None:
         self.app.published_resources.setdefault(self.provider_key, {}).update(resources)
 
-    def commands(self, commands: list) -> None:
+    def commands(self, commands: Sequence["Command | type[Command]"]) -> None:
         self.app.add_commands(commands)
