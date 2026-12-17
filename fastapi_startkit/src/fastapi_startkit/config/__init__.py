@@ -1,3 +1,4 @@
-from .app import AppConfig, AppConfigProtocol
+from .app import AppConfig
+from .protocol import AppConfigProtocol
 
 __all__ = ["AppConfig", "AppConfigProtocol"]

@@ -1,18 +1,9 @@
 from dataclasses import dataclass, field
 import os
 from types import SimpleNamespace
-from typing import Protocol, runtime_checkable
 
 from fastapi_startkit.configuration import Config
 from fastapi_startkit.environment import env as environment_value, value
-
-
-@runtime_checkable
-class AppConfigProtocol(Protocol):
-    name: str
-    env: str
-    debug: bool
-    timezone: str
 
 
 @dataclass
