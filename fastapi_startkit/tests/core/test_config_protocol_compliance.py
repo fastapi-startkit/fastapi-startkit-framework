@@ -8,14 +8,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fastapi_startkit
-from fastapi_startkit import AppConfigProtocol, Config, Depends
+from fastapi_startkit import AppConfig, Config, Depends
 import fastapi_startkit.config as app_config_module
 import fastapi_startkit.config.app as app_config_file
-import fastapi_startkit.config.protocol as app_config_protocol_module
+import fastapi_startkit.config.default as app_config_default_module
 from fastapi_startkit.application import Application
 from fastapi_startkit.cache.config import CacheConfig, CacheSettings
 from fastapi_startkit.cache.provider import CacheProvider
-from fastapi_startkit.config import AppConfig
+from fastapi_startkit.config import DefaultAppConfig
 from fastapi_startkit.container.container import Container
 from fastapi_startkit.support import Provider
 
@@ -75,39 +75,39 @@ class TestCoreConfigProtocolCompliance(unittest.TestCase):
         self.addCleanup(Container.set_instance, self.previous_container)
 
     def test_app_config_protocol_exported_at_root_and_config_package(self):
-        self.assertIs(fastapi_startkit.AppConfigProtocol, AppConfigProtocol)
-        self.assertIn("AppConfigProtocol", fastapi_startkit.__all__)
-        self.assertIs(app_config_module.AppConfigProtocol, AppConfigProtocol)
-        self.assertIn("AppConfigProtocol", app_config_module.__all__)
-        self.assertIs(app_config_protocol_module.AppConfigProtocol, AppConfigProtocol)
-        self.assertEqual(AppConfigProtocol.__module__, "fastapi_startkit.config.protocol")
-        self.assertFalse(hasattr(app_config_file, "AppConfigProtocol"))
+        self.assertIs(fastapi_startkit.AppConfig, AppConfig)
+        self.assertIn("AppConfig", fastapi_startkit.__all__)
+        self.assertIs(app_config_module.AppConfig, AppConfig)
+        self.assertIn("AppConfig", app_config_module.__all__)
+        self.assertIs(app_config_file.AppConfig, AppConfig)
+        self.assertEqual(AppConfig.__module__, "fastapi_startkit.config.app")
+        self.assertIs(app_config_default_module.AppConfig, DefaultAppConfig)
         self.assertFalse(hasattr(app_config_file, "default_app_config"))
 
     def test_provider_init_annotated_with_app_config_protocol(self):
         hints = get_type_hints(
             Provider.__init__,
-            localns={"Application": Application, "AppConfigProtocol": AppConfigProtocol},
+            localns={"Application": Application, "AppConfig": AppConfig},
         )
-        self.assertEqual(hints["application"], Application[AppConfigProtocol])
+        self.assertEqual(hints["application"], Application[AppConfig])
 
     def test_application_binds_app_config_protocol_for_default_and_plain_dataclass(self):
         default_app = Application(base_path=self.tmp_path)
+        self.assertIsInstance(default_app.config, DefaultAppConfig)
         self.assertIsInstance(default_app.config, AppConfig)
-        self.assertIsInstance(default_app.config, AppConfigProtocol)
-        self.assertIs(Config.resolve(AppConfigProtocol), default_app.config)
         self.assertIs(Config.resolve(AppConfig), default_app.config)
+        self.assertIs(Config.resolve(DefaultAppConfig), default_app.config)
 
         app = Application(base_path=self.tmp_path, config=PlainAppConfig)
-        self.assertIs(Config.resolve(AppConfigProtocol), app.config)
+        self.assertIs(Config.resolve(AppConfig), app.config)
         self.assertIs(Config.resolve(PlainAppConfig), app.config)
-        self.assertEqual(Depends(AppConfigProtocol).name, "Plain App")
+        self.assertEqual(Depends(AppConfig).name, "Plain App")
         self.assertEqual(Depends(PlainAppConfig).tenant_id, "acme")
 
         api = FastAPI()
 
         @api.get("/app")
-        def show(settings: AppConfigProtocol = Depends(AppConfigProtocol)):
+        def show(settings: AppConfig = Depends(AppConfig)):
             return {"name": settings.name, "environment": settings.environment}
 
         self.assertEqual(TestClient(api).get("/app").json(), {"name": "Plain App", "environment": "testing"})
@@ -123,7 +123,7 @@ class TestCoreConfigProtocolCompliance(unittest.TestCase):
         class IncompleteAppConfig:
             name: str = "broken"
 
-        with self.assertRaisesRegex(TypeError, "Application requires AppConfigProtocol; missing attributes:"):
+        with self.assertRaisesRegex(TypeError, "Application requires AppConfig; missing attributes:"):
             Application(base_path=self.tmp_path, config=IncompleteAppConfig)
 
     def test_resolve_config_binds_protocol_for_default_full_and_partial_sources(self):

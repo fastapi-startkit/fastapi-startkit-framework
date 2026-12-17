@@ -7,7 +7,7 @@ from fastapi_startkit.ai import AIConfig, AISettings
 from fastapi_startkit.application import AppSettings
 from fastapi_startkit.broadcasting.config import BroadcastingConfig, BroadcastingSettings
 from fastapi_startkit.cache.config import CacheConfig, CacheSettings
-from fastapi_startkit.config import AppConfig
+from fastapi_startkit.config import DefaultAppConfig
 from fastapi_startkit.fastapi.config import FastAPIConfig, FastAPISettings
 from fastapi_startkit.logging.config.logging import LoggingConfig, LoggingSettings
 from fastapi_startkit.mail.config import MailConfig, MailSettings
@@ -21,7 +21,7 @@ from fastapi_startkit.support.providers.provider import Provider
 from fastapi_startkit.vite.config.vite import ViteConfig, ViteSettings
 
 PAIRS = [
-    (AppConfig, AppSettings),
+    (DefaultAppConfig, AppSettings),
     (AIConfig, AISettings),
     (BroadcastingConfig, BroadcastingSettings),
     (CacheConfig, CacheSettings),

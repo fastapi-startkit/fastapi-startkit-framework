@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
-from .config import AppConfig, AppConfigProtocol
+from .config import AppConfig, DefaultAppConfig
 from .configuration.providers import ConfigurationProvider
 from .container import Container
 from .events import EventServiceProvider
@@ -25,8 +25,8 @@ def app() -> "Container":
     return Container.instance()
 
 
-AppSettings = AppConfigProtocol
-TConfig = TypeVar("TConfig", bound=AppConfigProtocol)
+AppSettings = AppConfig
+TConfig = TypeVar("TConfig", bound=AppConfig)
 
 
 class Application(Container, Generic[TConfig]):
@@ -59,7 +59,7 @@ class Application(Container, Generic[TConfig]):
         self.providers: list[type[Provider] | tuple[type[Provider], object] | Provider] = []
         self.published_resources: dict[str, dict[str | Path, str]] = {}
         self.commands: list["Command | type[Command]"] = []
-        self._config: Callable[[], TConfig] = config or cast(Callable[[], TConfig], AppConfig)
+        self._config: Callable[[], TConfig] = config or cast(Callable[[], TConfig], DefaultAppConfig)
         self._config_instance: TConfig | None = None
         self._exception_handler_class: type[ExceptionHandler] = exception_handler or ExceptionHandler
         self.exception_manager: ExceptionHandler
@@ -111,8 +111,7 @@ class Application(Container, Generic[TConfig]):
                 provider_class = provider_data
 
             provider = provider_class(self, config=config)
-            if callable(getattr(provider, "config", None)):
-                provider.config()
+            provider._register_config()
             provider.register()
             providers.append(provider)
 
@@ -231,7 +230,7 @@ class Application(Container, Generic[TConfig]):
 
     def configure_config(self):
         instance = self._config()
-        ensure_config("Application", instance, AppConfigProtocol)
+        ensure_config("Application", instance, AppConfig)
         self._config_instance = instance
 
     @property

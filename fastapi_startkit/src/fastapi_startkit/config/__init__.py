@@ -1,4 +1,4 @@
 from .app import AppConfig
-from .protocol import AppConfigProtocol
+from .default import AppConfig as DefaultAppConfig
 
-__all__ = ["AppConfig", "AppConfigProtocol"]
+__all__ = ["AppConfig", "DefaultAppConfig"]

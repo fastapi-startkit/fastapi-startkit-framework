@@ -224,7 +224,7 @@ def test_ensure_config_returns_app_settings_typed_as_the_protocol():
 
 def test_ensure_config_names_missing_app_attributes():
     with pytest.raises(
-        TypeError, match="^Owner requires AppConfigProtocol; missing attributes: name, environment, debug, timezone$"
+        TypeError, match="^Owner requires AppConfig; missing attributes: name, environment, debug, timezone$"
     ):
         ensure_config("Owner", object(), AppSettings)
 

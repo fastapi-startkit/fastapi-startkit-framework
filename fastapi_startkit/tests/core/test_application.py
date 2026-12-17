@@ -5,7 +5,7 @@ import os
 import pytest
 
 from fastapi_startkit.application import Application
-from fastapi_startkit.config import AppConfig
+from fastapi_startkit.config import DefaultAppConfig
 from fastapi_startkit.container.container import Container
 from fastapi_startkit.support import Provider
 
@@ -279,7 +279,7 @@ class TestFastapiLazyLoad:
 
 class TestAppConfig:
     def test_defaults_to_app_config_when_none_given(self, app):
-        assert isinstance(app.config, AppConfig)
+        assert isinstance(app.config, DefaultAppConfig)
 
     def test_config_instantiated_from_class(self, tmp_path):
         from dataclasses import dataclass
@@ -305,7 +305,7 @@ class TestAppConfig:
             timezone: str = "UTC"
 
         a = Application(base_path=tmp_path, config=MyConfig)
-        assert not isinstance(a.config, AppConfig)
+        assert not isinstance(a.config, DefaultAppConfig)
 
     def test_default_config_reads_app_name_from_env(self, tmp_path, monkeypatch):
         monkeypatch.setenv("APP_NAME", "Env Named App")

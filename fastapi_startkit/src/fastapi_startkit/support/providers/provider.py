@@ -32,8 +32,6 @@ class Provider:
                 .slugify()
             )
 
-        self._register_config()
-
     def config(self) -> object:
         return None
 
@@ -44,9 +42,11 @@ class Provider:
         pass
 
     def _register_config(self) -> None:
-        protocol = self.config()
-        if type(protocol) not in (dict, protocol):
-            self.app.bind(type(protocol), protocol)
+        if not callable(getattr(self, "config", None)):
+            return
+        config = self.config()
+        if config is not None and self.app is not None and type(config) not in (dict, config):
+            self.app.bind(type(config), config)
 
     def resolve_config(
         self, default: Callable[[], object], settings: type | None = None
@@ -109,6 +109,10 @@ class Provider:
                 for name in protocol_members(protocol)
             }
         self.merge_config_from(entry, self.provider_key)
+        self.app.bind(protocol, validated)
+        if type(validated) not in (dict, protocol):
+            self.app.bind(type(validated), validated)
+        return validated
 
     def merge_config_from(self, source: str | dict, provider_key: str) -> None:
         self.app.make("config").merge_with(provider_key, source)
