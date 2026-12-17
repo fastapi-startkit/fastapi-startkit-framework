@@ -13,8 +13,6 @@ import fastapi_startkit.config as app_config_module
 import fastapi_startkit.config.app as app_config_file
 import fastapi_startkit.config.default as app_config_default_module
 from fastapi_startkit.application import Application
-from fastapi_startkit.cache.config import CacheConfig, CacheSettings
-from fastapi_startkit.cache.provider import CacheProvider
 from fastapi_startkit.config import DefaultAppConfig
 from fastapi_startkit.container.container import Container
 from fastapi_startkit.support import Provider
@@ -125,43 +123,3 @@ class TestCoreConfigProtocolCompliance(unittest.TestCase):
 
         with self.assertRaisesRegex(TypeError, "Application requires AppConfig; missing attributes:"):
             Application(base_path=self.tmp_path, config=IncompleteAppConfig)
-
-    def test_resolve_config_binds_protocol_for_default_full_and_partial_sources(self):
-        Application(base_path=self.tmp_path, providers=[SampleProvider])
-        default_bound = Config.resolve(SampleConfigProtocol)
-        self.assertIsInstance(default_bound, SampleConfig)
-        self.assertIsInstance(default_bound, SampleConfigProtocol)
-        self.assertIs(Config.resolve(SampleConfig), default_bound)
-        self.assertEqual((default_bound.host, default_bound.port), ("127.0.0.1", 8000))
-        self.assertEqual(Depends(SampleConfigProtocol).port, 8000)
-
-        full = FullSampleConfig()
-        api = FastAPI()
-        Application(base_path=self.tmp_path, fastapi=api, providers=[(SampleProvider, full)])
-        self.assertIs(Config.resolve(SampleConfigProtocol), full)
-        self.assertIs(Config.resolve(FullSampleConfig), full)
-        self.assertEqual(Config.get("sample.extra_flag"), "enabled")
-
-        @api.get("/sample")
-        def show_sample(settings: SampleConfigProtocol = Depends(SampleConfigProtocol)):
-            return {"same": settings is full, "port": settings.port}
-
-        self.assertEqual(TestClient(api).get("/sample").json(), {"same": True, "port": 9000})
-
-        for partial in (PartialSampleConfig(), {"port": 9001}):
-            with self.subTest(source=type(partial).__name__):
-                Application(base_path=self.tmp_path, providers=[(SampleProvider, partial)])
-                resolved = Config.resolve(SampleConfigProtocol)
-                self.assertIsInstance(resolved, SampleConfig)
-                self.assertIsInstance(resolved, SampleConfigProtocol)
-                self.assertIs(Config.resolve(SampleConfig), resolved)
-                self.assertEqual((resolved.host, resolved.port), ("127.0.0.1", 9001))
-                self.assertEqual(Depends(SampleConfigProtocol).port, 9001)
-
-    def test_resolve_config_merges_partial_override_onto_framework_config_subclass(self):
-        Application(base_path=self.tmp_path, providers=[(CacheProvider, PartialCacheConfig())])
-        resolved = Config.resolve(CacheSettings)
-        self.assertIsInstance(resolved, CacheConfig)
-        self.assertIs(Config.resolve(CacheConfig), resolved)
-        self.assertEqual(resolved.default, "array")
-        self.assertEqual(resolved.prefix, CacheConfig().prefix)
