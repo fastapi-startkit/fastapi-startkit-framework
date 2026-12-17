@@ -22,7 +22,7 @@ from fastapi_startkit.support.config import ensure_config
 @dataclass
 class PlainAppConfig:
     name: str = "plain"
-    env: str = "testing"
+    environment: str = "testing"
     debug: bool = False
     timezone: str = "UTC"
     region: str = "eu"
@@ -223,7 +223,9 @@ def test_ensure_config_returns_app_settings_typed_as_the_protocol():
 
 
 def test_ensure_config_names_missing_app_attributes():
-    with pytest.raises(TypeError, match="^Owner requires AppSettings; missing attributes: name, env, debug, timezone$"):
+    with pytest.raises(
+        TypeError, match="^Owner requires AppConfig; missing attributes: name, environment, debug, timezone$"
+    ):
         ensure_config("Owner", object(), AppSettings)
 
 

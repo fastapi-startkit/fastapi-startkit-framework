@@ -31,7 +31,7 @@ def assert_environment_agrees(app: Application, expected: str) -> None:
     assert app.env == expected
     assert os.environ["APP_ENV"] == expected
     assert value(env("APP_ENV")) == expected
-    assert app.config.env == expected
+    assert app.config.environment == expected
 
 
 def test_shell_app_env_beats_app_env_in_dotenv(tmp_path, monkeypatch):

@@ -130,7 +130,7 @@ def test_missing_bootstrap_prints_manual_steps(tmp_path):
 
 
 def test_app_provider_registers_command():
-    application = SimpleNamespace(commands=[])
+    application = SimpleNamespace(commands=[], published_resources={})
     application.add_commands = application.commands.extend
 
     AppProvider(application).boot()  # type: ignore[arg-type]

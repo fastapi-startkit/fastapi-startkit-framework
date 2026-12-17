@@ -162,3 +162,26 @@ Package authors had to combine `resolve_config`, `merge_config_from` and manual 
 ### Validation
 
 `tests/core/test_package_development.py`: `config()` runs before `register()` and `boot()`, `validate_config` accepts one or two arguments and rejects explicit `None`, unregistered `DatabaseConfig` and custom `env()` dataclasses resolve with their defaults, unregistered Protocols raise `TypeError`, and every package-development example (provider, `Depends`, routes, ASGI middleware, static assets, exception rendering, `provider:publish`, console command and `InstallCommand`) runs end to end.
+
+## 2026-12-17: `AppConfigProtocol` placement and automatic protocol binding
+
+### Problem
+
+`AppSettings` lived in `application.py` without package exports, `Provider.__init__` was annotated against concrete `AppConfig`, and neither `Application.configure_config` nor `Provider.resolve_config` bound config protocols in the container, leaving `Depends` and `Config.resolve` unable to resolve them.
+
+### Alternatives
+
+- **Replace default `*Config` dataclasses with `SimpleNamespace` factories and namespace-merging helpers.** Rejected: concrete default dataclasses are idiomatic and type-safe, without special-case runtime checks.
+- **Bind protocols manually in each provider.** Rejected: repeats the same binding logic across providers.
+- **Keep concrete default dataclasses, separate `AppConfigProtocol` into `config/protocol.py`, and bind concrete instances in `Application` and `Provider.resolve_config`.** Chosen.
+
+### Decision
+
+- Move `AppConfigProtocol` to `config/protocol.py` (with `environment` instead of `env`, keeping `AppSettings` as an alias), export it from `fastapi_startkit` and `fastapi_startkit.config`, and annotate `Provider.__init__` with `Application[AppConfigProtocol]`.
+- Keep `AppConfig` in `config/app.py` as a clean plain `@dataclass` using `env(...)` directly, and have `AppProvider` publish `config/app.py` (never `config/protocol.py`).
+- `Application.configure_config` instantiates and validates the app config against `AppConfigProtocol`, and `AppProvider.config` registers it via `validate_config(AppConfigProtocol, self._config)` (merging into the `app` config tree and binding under both the protocol and its concrete class).
+- `Provider.resolve_config` continues returning the merged dict and no longer binds an instance; binding happens in `Provider.validate_config`.
+
+### Validation
+
+`tests/core/test_config_protocol_compliance.py` verifies protocol placement and exports, `Provider.__init__` typing, and `Application` validation and binding.
