@@ -1,7 +1,7 @@
 import os
 import shlex
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from fastapi_startkit.foundation.app_provider import AppProvider
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
@@ -12,9 +12,11 @@ from .container import Container
 from .events import EventServiceProvider
 from .environment.environment import Environment
 from .support.config import ensure_config
+from .support.providers.provider import Provider
 
 if TYPE_CHECKING:
     from fastapi import FastAPI, APIRouter
+    from fastapi_startkit.console.command import Command
 
 from fastapi_startkit.exceptions import ExceptionHandler
 
@@ -28,7 +30,7 @@ TConfig = TypeVar("TConfig", bound=AppConfigProtocol)
 
 
 class Application(Container, Generic[TConfig]):
-    DEFAULT_PROVIDERS: list[Any] = [
+    DEFAULT_PROVIDERS: list[type[Provider]] = [
         ConfigurationProvider,
         EventServiceProvider,
     ]
@@ -54,9 +56,9 @@ class Application(Container, Generic[TConfig]):
 
         self.base_path: Path = Path(base_path) if base_path else Path(os.getcwd())
         self.env: str | None = env
-        self.providers: list[Any] = []
+        self.providers: list[type[Provider] | tuple[type[Provider], object] | Provider] = []
         self.published_resources: dict[str, dict[str | Path, str]] = {}
-        self.commands: list[Any] = []
+        self.commands: list["Command | type[Command]"] = []
         self._config: Callable[[], TConfig] = config or cast(Callable[[], TConfig], AppConfig)
         self._config_instance: TConfig | None = None
         self._exception_handler_class: type[ExceptionHandler] = exception_handler or ExceptionHandler
@@ -94,9 +96,12 @@ class Application(Container, Generic[TConfig]):
         self.bind("exception_manager", self.exception_manager)
 
     def register_providers(self):
-        providers = []
+        providers: list[type[Provider] | tuple[type[Provider], object] | Provider] = []
         for provider_data in self.providers:
-            config = {}
+            if isinstance(provider_data, Provider):
+                providers.append(provider_data)
+                continue
+            config: object = {}
             if isinstance(provider_data, tuple):
                 provider_class, config = provider_data
 
@@ -116,7 +121,8 @@ class Application(Container, Generic[TConfig]):
 
     def load_providers(self):
         for provider in self.providers:
-            self.resolve(provider.boot)
+            if isinstance(provider, Provider):
+                self.resolve(provider.boot)
         return self
 
     def use_fastapi(self, fastapi: "FastAPI"):
@@ -247,7 +253,7 @@ class Application(Container, Generic[TConfig]):
 
         return self
 
-    def add_commands(self, commands: list[Any]):
+    def add_commands(self, commands: Sequence["Command | type[Command]"]):
         self.commands.extend(commands)
 
     def handle_command(self) -> int:
