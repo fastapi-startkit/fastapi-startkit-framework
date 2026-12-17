@@ -8,7 +8,7 @@ from fastapi_startkit.support.config.ensure import ensure_config, protocol_membe
 from fastapi_startkit.support.dataclass import Dataclass
 
 if TYPE_CHECKING:
-    from fastapi_startkit.application import Application, AppConfigProtocol
+    from fastapi_startkit.application import Application, AppConfig
 
 _UNSET = object()
 
@@ -16,14 +16,25 @@ _UNSET = object()
 class Provider:
     provider_key: str = ""
 
-    def __init__(self, application: "Application[AppConfigProtocol]", config: Any = None):
-        self.app: "Application[AppConfigProtocol]" = application
-        self._config: Any = config or {}
+    def __init__(
+        self,
+        application: "Application[AppConfig]",
+        config: dict[str, Any] | object = None,
+    ):
+        self.app: "Application[AppConfig]" = application
+        self._config: dict[str, Any] | object = config or {}
 
         if not self.provider_key:
-            self.provider_key = str(Str.of(self.__class__.__name__).trim("ServiceProvider").trim("Provider").slugify())
+            self.provider_key = str(
+                Str.of(self.__class__.__name__)
+                .trim("ServiceProvider")
+                .trim("Provider")
+                .slugify()
+            )
 
-    def config(self) -> Any:
+        self._register_config()
+
+    def config(self) -> object:
         return None
 
     def register(self) -> None:
@@ -32,7 +43,14 @@ class Provider:
     def boot(self) -> None:
         pass
 
-    def resolve_config(self, default: Callable[[], object], settings: type | None = None) -> dict[str, Any]:
+    def _register_config(self) -> None:
+        protocol = self.config()
+        if type(protocol) not in (dict, protocol):
+            self.app.bind(type(protocol), protocol)
+
+    def resolve_config(
+        self, default: Callable[[], object], settings: type | None = None
+    ) -> dict[str, Any]:
         user_config = Dataclass.to_dict(self._config)
         if settings is not None:
             self.ensure_settings_shape(user_config, settings)
@@ -40,7 +58,9 @@ class Provider:
         default_config = Dataclass.to_dict(default_instance)
 
         if settings is not None and self.app is not None:
-            bound = self._resolve_settings_instance(default_instance, user_config, settings)
+            bound = self._resolve_settings_instance(
+                default_instance, user_config, settings
+            )
             if bound is not None:
                 self.app.bind(settings, bound)
                 if not isinstance(bound, dict):
@@ -60,7 +80,11 @@ class Provider:
             if isinstance(self._config, Mapping):
                 overrides = {k: v for k, v in self._config.items() if k in field_names}
             else:
-                overrides = {k: getattr(self._config, k) for k in field_names if hasattr(self._config, k)}
+                overrides = {
+                    k: getattr(self._config, k)
+                    for k in field_names
+                    if hasattr(self._config, k)
+                }
             return replace(default_instance, **overrides)
         return None
 
@@ -80,17 +104,18 @@ class Provider:
         validated = ensure_config(type(self).__name__, source, protocol)
         entry = Dataclass.to_dict(validated)
         if not isinstance(entry, dict):
-            entry = {name: Dataclass.to_dict(getattr(validated, name)) for name in protocol_members(protocol)}
+            entry = {
+                name: Dataclass.to_dict(getattr(validated, name))
+                for name in protocol_members(protocol)
+            }
         self.merge_config_from(entry, self.provider_key)
-        self.app.bind(protocol, validated)
-        if type(validated) not in (dict, protocol):
-            self.app.bind(type(validated), validated)
-        return validated
 
     def merge_config_from(self, source: str | dict, provider_key: str) -> None:
         self.app.make("config").merge_with(provider_key, source)
 
-    def publishes(self, resources: Mapping[str | Path, str], tag: str | None = None) -> None:
+    def publishes(
+        self, resources: Mapping[str | Path, str], tag: str | None = None
+    ) -> None:
         self.app.published_resources.setdefault(self.provider_key, {}).update(resources)
 
     def commands(self, commands: list) -> None:
