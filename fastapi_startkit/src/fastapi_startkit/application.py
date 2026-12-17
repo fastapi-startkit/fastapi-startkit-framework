@@ -3,14 +3,16 @@ import shlex
 import warnings
 from fastapi_startkit.foundation.app_provider import AppProvider
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, Protocol, runtime_checkable
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Optional
 from typing import Type, Callable, Any, List, TypeVar, Generic, cast
 
-from .config import AppConfig
+from .config import AppConfig, AppConfigProtocol
 from .configuration.providers import ConfigurationProvider
 from .container import Container
 from .events import EventServiceProvider
 from .environment.environment import Environment
+from .support.config import ensure_config
 
 if TYPE_CHECKING:
     from fastapi import FastAPI, APIRouter
@@ -22,15 +24,8 @@ def app() -> "Container":
     return Container.instance()
 
 
-@runtime_checkable
-class AppSettings(Protocol):
-    name: str
-    env: str
-    debug: bool
-    timezone: str
-
-
-TConfig = TypeVar("TConfig", bound=AppSettings)
+AppSettings = AppConfigProtocol
+TConfig = TypeVar("TConfig", bound=AppConfigProtocol)
 
 
 class Application(Container, Generic[TConfig]):
@@ -64,7 +59,7 @@ class Application(Container, Generic[TConfig]):
         self.providers = self.DEFAULT_PROVIDERS + (providers or [])
         self.published_resources = {}
         self.commands = []
-        self._config: Type[TConfig] = config or cast(Type[TConfig], AppConfig)
+        self._config: Callable[[], TConfig] = config or cast(Callable[[], TConfig], AppConfig)
         self._config_instance: Optional[TConfig] = None
         self._exception_handler_class = exception_handler or ExceptionHandler
         self.exception_manager: ExceptionHandler
@@ -230,7 +225,12 @@ class Application(Container, Generic[TConfig]):
         return self.env == "testing"
 
     def configure_config(self):
-        self._config_instance = self._config()
+        instance = self._config()
+        ensure_config("Application", instance, AppConfigProtocol)
+        self._config_instance = instance
+        self.bind(AppConfigProtocol, instance)
+        if type(instance) is not SimpleNamespace:
+            self.bind(type(instance), instance)
 
     @property
     def config(self) -> TConfig:

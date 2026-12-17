@@ -287,6 +287,9 @@ class TestAppConfig:
         @dataclass
         class MyConfig:
             name: str = "test"
+            env: str = "testing"
+            debug: bool = False
+            timezone: str = "UTC"
 
         a = Application(base_path=tmp_path, config=MyConfig)
         assert a.config.name == "test"
@@ -297,6 +300,9 @@ class TestAppConfig:
         @dataclass
         class MyConfig:
             name: str = "test"
+            env: str = "testing"
+            debug: bool = False
+            timezone: str = "UTC"
 
         a = Application(base_path=tmp_path, config=MyConfig)
         assert not isinstance(a.config, AppConfig)
@@ -323,7 +329,10 @@ class TestAppConfig:
 
         @dataclass
         class DebugConfig:
+            name: str = "test"
+            env: str = "testing"
             debug: bool = True
+            timezone: str = "UTC"
 
         a = Application(base_path=tmp_path, config=DebugConfig)
         assert a.is_debug() is True
