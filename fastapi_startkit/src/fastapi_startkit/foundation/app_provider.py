@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi_startkit.console.db_install_command import DbInstallCommand
 from fastapi_startkit.console.publish_command import PublishCommand
 from fastapi_startkit.console.queue_install_command import QueueInstallCommand
@@ -9,4 +11,5 @@ class AppProvider(Provider):
         pass
 
     def boot(self) -> None:
+        self.publishes({Path(__file__).resolve().parent.parent.joinpath("config/app.py"): "config/app.py"})
         self.commands([PublishCommand, DbInstallCommand, QueueInstallCommand])

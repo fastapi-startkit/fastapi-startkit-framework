@@ -287,7 +287,7 @@ class TestAppConfig:
         @dataclass
         class MyConfig:
             name: str = "test"
-            env: str = "testing"
+            environment: str = "testing"
             debug: bool = False
             timezone: str = "UTC"
 
@@ -300,7 +300,7 @@ class TestAppConfig:
         @dataclass
         class MyConfig:
             name: str = "test"
-            env: str = "testing"
+            environment: str = "testing"
             debug: bool = False
             timezone: str = "UTC"
 
@@ -330,7 +330,7 @@ class TestAppConfig:
         @dataclass
         class DebugConfig:
             name: str = "test"
-            env: str = "testing"
+            environment: str = "testing"
             debug: bool = True
             timezone: str = "UTC"
 

@@ -23,7 +23,7 @@ from fastapi_startkit.support import Provider
 @dataclass
 class PlainAppConfig:
     name: str = "Plain App"
-    env: str = "testing"
+    environment: str = "testing"
     debug: bool = False
     timezone: str = "UTC"
     tenant_id: str = "acme"
@@ -108,9 +108,15 @@ class TestCoreConfigProtocolCompliance(unittest.TestCase):
 
         @api.get("/app")
         def show(settings: AppConfigProtocol = Depends(AppConfigProtocol)):
-            return {"name": settings.name, "env": settings.env}
+            return {"name": settings.name, "environment": settings.environment}
 
-        self.assertEqual(TestClient(api).get("/app").json(), {"name": "Plain App", "env": "testing"})
+        self.assertEqual(TestClient(api).get("/app").json(), {"name": "Plain App", "environment": "testing"})
+
+    def test_app_provider_publishes_config_app_and_not_protocol(self):
+        app = Application(base_path=self.tmp_path)
+        published = app.published_resources.get("app", {})
+        self.assertIn("config/app.py", published.values())
+        self.assertNotIn("config/protocol.py", published.values())
 
     def test_application_rejects_incomplete_app_config(self):
         @dataclass
