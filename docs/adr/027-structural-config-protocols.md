@@ -179,7 +179,7 @@ Package authors had to combine `resolve_config`, `merge_config_from` and manual 
 
 - Move `AppConfigProtocol` to `config/protocol.py` (with `environment` instead of `env`, keeping `AppSettings` as an alias), export it from `fastapi_startkit` and `fastapi_startkit.config`, and annotate `Provider.__init__` with `Application[AppConfigProtocol]`.
 - Keep `AppConfig` in `config/app.py` as a clean plain `@dataclass` using `env(...)` directly, and have `AppProvider` publish `config/app.py` (never `config/protocol.py`).
-- `Application.configure_config` validates the config against `AppConfigProtocol` and binds it under both the protocol and its concrete class.
+- `Application.configure_config` validates the config against `AppConfigProtocol`, and `AppProvider.register` binds it under both the protocol and its concrete class.
 - `Provider.resolve_config` continues returning the merged dict and, when a protocol is given, binds a concrete instance under the protocol and its class: the default instance when unconfigured, the user's object when it satisfies the protocol, or the default dataclass updated with partial overrides via `dataclasses.replace`.
 
 ### Validation

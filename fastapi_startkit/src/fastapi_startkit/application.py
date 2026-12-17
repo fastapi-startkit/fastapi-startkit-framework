@@ -227,8 +227,6 @@ class Application(Container, Generic[TConfig]):
         instance = self._config()
         ensure_config("Application", instance, AppConfigProtocol)
         self._config_instance = instance
-        self.bind(AppConfigProtocol, instance)
-        self.bind(type(instance), instance)
 
     @property
     def config(self) -> TConfig:
