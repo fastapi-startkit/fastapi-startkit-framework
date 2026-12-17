@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from pathlib import Path
 import tempfile
-from types import SimpleNamespace
 from typing import Protocol, get_type_hints, runtime_checkable
 import unittest
 
@@ -14,6 +13,9 @@ import fastapi_startkit.config as app_config_module
 import fastapi_startkit.config.app as app_config_file
 import fastapi_startkit.config.protocol as app_config_protocol_module
 from fastapi_startkit.application import Application
+from fastapi_startkit.cache.config import CacheConfig, CacheSettings
+from fastapi_startkit.cache.provider import CacheProvider
+from fastapi_startkit.config import AppConfig
 from fastapi_startkit.container.container import Container
 from fastapi_startkit.support import Provider
 
@@ -21,7 +23,7 @@ from fastapi_startkit.support import Provider
 @dataclass
 class PlainAppConfig:
     name: str = "Plain App"
-    env: str = "testing"
+    environment: str = "testing"
     debug: bool = False
     timezone: str = "UTC"
     tenant_id: str = "acme"
@@ -36,15 +38,17 @@ class SampleConfigProtocol(Protocol):
     def port(self) -> int: ...
 
 
-def default_sample_config() -> SimpleNamespace:
-    return SimpleNamespace(host="127.0.0.1", port=8000)
+@dataclass
+class SampleConfig:
+    host: str = "127.0.0.1"
+    port: int = 8000
 
 
 class SampleProvider(Provider):
     provider_key = "sample"
 
     def register(self) -> None:
-        self.merge_config_from(self.resolve_config(default_sample_config, SampleConfigProtocol), self.provider_key)
+        self.merge_config_from(self.resolve_config(SampleConfig, SampleConfigProtocol), self.provider_key)
 
 
 @dataclass
@@ -57,6 +61,11 @@ class FullSampleConfig:
 @dataclass
 class PartialSampleConfig:
     port: int = 9001
+
+
+@dataclass
+class PartialCacheConfig:
+    default: str = "array"
 
 
 class TestCoreConfigProtocolCompliance(unittest.TestCase):
@@ -73,6 +82,7 @@ class TestCoreConfigProtocolCompliance(unittest.TestCase):
         self.assertIs(app_config_protocol_module.AppConfigProtocol, AppConfigProtocol)
         self.assertEqual(AppConfigProtocol.__module__, "fastapi_startkit.config.protocol")
         self.assertFalse(hasattr(app_config_file, "AppConfigProtocol"))
+        self.assertFalse(hasattr(app_config_file, "default_app_config"))
 
     def test_provider_init_annotated_with_app_config_protocol(self):
         hints = get_type_hints(
@@ -83,8 +93,10 @@ class TestCoreConfigProtocolCompliance(unittest.TestCase):
 
     def test_application_binds_app_config_protocol_for_default_and_plain_dataclass(self):
         default_app = Application(base_path=self.tmp_path)
-        self.assertIs(Config.resolve(AppConfigProtocol), default_app.config)
+        self.assertIsInstance(default_app.config, AppConfig)
         self.assertIsInstance(default_app.config, AppConfigProtocol)
+        self.assertIs(Config.resolve(AppConfigProtocol), default_app.config)
+        self.assertIs(Config.resolve(AppConfig), default_app.config)
 
         app = Application(base_path=self.tmp_path, config=PlainAppConfig)
         self.assertIs(Config.resolve(AppConfigProtocol), app.config)
@@ -96,9 +108,15 @@ class TestCoreConfigProtocolCompliance(unittest.TestCase):
 
         @api.get("/app")
         def show(settings: AppConfigProtocol = Depends(AppConfigProtocol)):
-            return {"name": settings.name, "env": settings.env}
+            return {"name": settings.name, "environment": settings.environment}
 
-        self.assertEqual(TestClient(api).get("/app").json(), {"name": "Plain App", "env": "testing"})
+        self.assertEqual(TestClient(api).get("/app").json(), {"name": "Plain App", "environment": "testing"})
+
+    def test_app_provider_publishes_config_app_and_not_protocol(self):
+        app = Application(base_path=self.tmp_path)
+        published = app.published_resources.get("app", {})
+        self.assertIn("config/app.py", published.values())
+        self.assertNotIn("config/protocol.py", published.values())
 
     def test_application_rejects_incomplete_app_config(self):
         @dataclass
@@ -111,7 +129,9 @@ class TestCoreConfigProtocolCompliance(unittest.TestCase):
     def test_resolve_config_binds_protocol_for_default_full_and_partial_sources(self):
         Application(base_path=self.tmp_path, providers=[SampleProvider])
         default_bound = Config.resolve(SampleConfigProtocol)
+        self.assertIsInstance(default_bound, SampleConfig)
         self.assertIsInstance(default_bound, SampleConfigProtocol)
+        self.assertIs(Config.resolve(SampleConfig), default_bound)
         self.assertEqual((default_bound.host, default_bound.port), ("127.0.0.1", 8000))
         self.assertEqual(Depends(SampleConfigProtocol).port, 8000)
 
@@ -132,6 +152,16 @@ class TestCoreConfigProtocolCompliance(unittest.TestCase):
             with self.subTest(source=type(partial).__name__):
                 Application(base_path=self.tmp_path, providers=[(SampleProvider, partial)])
                 resolved = Config.resolve(SampleConfigProtocol)
+                self.assertIsInstance(resolved, SampleConfig)
                 self.assertIsInstance(resolved, SampleConfigProtocol)
+                self.assertIs(Config.resolve(SampleConfig), resolved)
                 self.assertEqual((resolved.host, resolved.port), ("127.0.0.1", 9001))
                 self.assertEqual(Depends(SampleConfigProtocol).port, 9001)
+
+    def test_resolve_config_merges_partial_override_onto_framework_config_subclass(self):
+        Application(base_path=self.tmp_path, providers=[(CacheProvider, PartialCacheConfig())])
+        resolved = Config.resolve(CacheSettings)
+        self.assertIsInstance(resolved, CacheConfig)
+        self.assertIs(Config.resolve(CacheConfig), resolved)
+        self.assertEqual(resolved.default, "array")
+        self.assertEqual(resolved.prefix, CacheConfig().prefix)
