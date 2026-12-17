@@ -31,7 +31,6 @@ class Application(Container, Generic[TConfig]):
     DEFAULT_PROVIDERS = [
         ConfigurationProvider,
         EventServiceProvider,
-        AppProvider,
     ]
 
     def __init__(
@@ -55,7 +54,7 @@ class Application(Container, Generic[TConfig]):
 
         self.base_path: Path = Path(base_path) if base_path else Path(os.getcwd())
         self.env: str | None = env
-        self.providers = self.DEFAULT_PROVIDERS + (providers or [])
+        self.providers: list[Any] = []
         self.published_resources = {}
         self.commands = []
         self._config: Callable[[], TConfig] = config or cast(Callable[[], TConfig], AppConfig)
@@ -71,6 +70,7 @@ class Application(Container, Generic[TConfig]):
         # Boot application
         self.resolve_environment()
         self.configure_config()
+        self.providers = [*self.DEFAULT_PROVIDERS, (AppProvider, self._config_instance), *(providers or [])]
         self.configure_paths()
         self._fastapi: "FastAPI | None" = fastapi
         self.register_providers()
@@ -104,9 +104,6 @@ class Application(Container, Generic[TConfig]):
                     config = config()
             else:
                 provider_class = provider_data
-
-            if provider_class is AppProvider and not config:
-                config = self._config_instance
 
             provider = provider_class(self, config=config)
             if callable(getattr(provider, "config", None)):
