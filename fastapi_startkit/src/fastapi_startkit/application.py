@@ -28,7 +28,7 @@ TConfig = TypeVar("TConfig", bound=AppConfigProtocol)
 
 
 class Application(Container, Generic[TConfig]):
-    DEFAULT_PROVIDERS = [
+    DEFAULT_PROVIDERS: list[Any] = [
         ConfigurationProvider,
         EventServiceProvider,
     ]
@@ -59,7 +59,7 @@ class Application(Container, Generic[TConfig]):
         self.commands: list[Any] = []
         self._config: Callable[[], TConfig] = config or cast(Callable[[], TConfig], AppConfig)
         self._config_instance: TConfig | None = None
-        self._exception_handler_class = exception_handler or ExceptionHandler
+        self._exception_handler_class: type[ExceptionHandler] = exception_handler or ExceptionHandler
         self.exception_manager: ExceptionHandler
 
         # Set global singleton
