@@ -163,34 +163,24 @@ Package authors had to combine `resolve_config`, `merge_config_from` and manual 
 
 `tests/core/test_package_development.py`: `config()` runs before `register()` and `boot()`, `validate_config` accepts one or two arguments and rejects explicit `None`, unregistered `DatabaseConfig` and custom `env()` dataclasses resolve with their defaults, unregistered Protocols raise `TypeError`, and every package-development example (provider, `Depends`, routes, ASGI middleware, static assets, exception rendering, `provider:publish`, console command and `InstallCommand`) runs end to end.
 
-## 2026-12-17: Standardize on `<Name>ConfigProtocol` + `stubs/config.py.stub` and eliminate duplicate top-level `*Config` classes
+## 2026-12-17: `AppConfigProtocol` placement and automatic protocol binding
 
 ### Problem
 
-1. Framework config modules defined two classes for every namespace — a concrete `*Config(Config)` class alongside a `*Settings(Protocol)` — duplicating every field and encouraging apps to subclass framework `*Config` classes instead of owning plain dataclasses.
-2. Eleven providers published their internal `config/*.py` module directly to `config/<name>.py`, leaking `Protocol` definitions into application config files; `AIProvider` and `ReverbProvider` did not publish config files at all.
-3. Only providers calling `validate_config` bound their config Protocol in the container. Lenient providers calling `resolve_config`, `DatabaseProvider`, and `Application.configure_config` left `Depends(<Name>ConfigProtocol)` and `Config.resolve(<Name>ConfigProtocol)` raising `TypeError: Protocols cannot be instantiated`.
-4. `ViteProvider` still reconstructed `ViteConfig(**config)` in `register()` and `boot()`, rejecting plain user dataclasses with extra fields.
-5. `Provider.__init__` was annotated with `Application[AppConfig]` instead of `Application[AppConfigProtocol]`, 13 Protocols were not exported from package roots, and 8 Protocols referenced concrete `Config`/`RedisConnectionConfig` or bare `object` types.
+`AppSettings` lived in `application.py` without package exports, `Provider.__init__` was annotated against concrete `AppConfig`, and neither `Application.configure_config` nor `Provider.resolve_config` bound config protocols in the container, leaving `Depends` and `Config.resolve` unable to resolve them.
 
 ### Alternatives
 
-- **Keep both concrete `*Config` classes and `*Settings` Protocols in framework modules.** Rejected: duplicates every config surface, contradicts the package-development guide's stub-publishing pattern, and leaks Protocols when providers publish their internal config files.
-- **Switch all lenient framework providers from `resolve_config` to `validate_config`.** Rejected: partial dataclasses and dicts are still supported by lenient providers and must keep merging over provider defaults.
-- **Keep `resolve_config` unbound and bind manually in each provider.** Rejected: duplicates binding logic across every provider.
-- **Single `<Name>ConfigProtocol` per framework module + internal `default_<name>_config()` factory + clean `stubs/config.py.stub` published by every provider, with automatic container binding in `resolve_config`, `DatabaseProvider`, and `Application`.** Chosen.
+- **Replace default `*Config` dataclasses with `SimpleNamespace` factories and namespace-merging helpers.** Rejected: concrete default dataclasses are idiomatic and type-safe, without special-case runtime checks.
+- **Bind protocols manually in each provider.** Rejected: repeats the same binding logic across providers.
+- **Keep concrete default dataclasses, separate `AppConfigProtocol` into `config/protocol.py`, and bind concrete instances in `Application` and `Provider.resolve_config`.** Chosen.
 
 ### Decision
 
-- Rename all config Protocols to `<Name>ConfigProtocol`: `AppConfigProtocol`, `AIConfigProtocol`, `BroadcastingConfigProtocol`, `CacheConfigProtocol`, `DatabaseConfigProtocol`, `FastAPIConfigProtocol`, `LoggingConfigProtocol`, `MailConfigProtocol`, `NotificationConfigProtocol`, `RateLimiterConfigProtocol`, `RedisConfigProtocol`, `RedisOptionsConfigProtocol`, `RedisConnectionConfigProtocol`, `ServicesConfigProtocol`, `OAuthProviderConfigProtocol`, `StorageConfigProtocol`, and `ViteConfigProtocol`. Export each from its package root (and `config/__init__.py` where present) in `__all__`.
-- Remove all 14 duplicate top-level concrete `*Config` classes (`AppConfig`, `AIConfig`, `BroadcastingConfig`, `CacheConfig`, `DatabaseConfig`, `FastAPIConfig`, `LoggingConfig`, `MailConfig`, `NotificationConfig`, `RateLimiterConfig`, `RedisConfig`, `ServicesConfig`, `StorageConfig`, `ViteConfig`) from framework config modules. Nested driver/store helper configs (`SQLiteConfig`, `PostgresConfig`, `ArrayStoreConfig`, `SmtpMailerConfig`, etc.) remain for stubs and applications.
-- Keep bare provider registration (`Application(providers=[CacheProvider])`) working via internal `default_<name>_config() -> SimpleNamespace` factories in each config module (`Provider.resolve_config` converts `SimpleNamespace` defaults to dicts for merging while keeping `Dataclass.to_dict` strict for user configs).
-- Add `stubs/config.py.stub` to all 13 configurable packages containing a plain `@dataclass class <Name>Config` (with `env(...)` defaults, not inheriting `Config`) and update all 13 providers (including `AIProvider` and `ReverbProvider`) to publish their `stubs/config.py.stub` to `config/<name>.py`. Update installer stubs (`installer/stubs/`) to generate plain dataclasses without inheriting framework base classes.
-- `Provider.resolve_config(default, settings=None)` retains its `dict[str, Any]` return value and binds a `settings`-compliant object under `settings` (and under its concrete class when non-dict and non-`SimpleNamespace`). `DatabaseProvider.register` binds `DatabaseConfigProtocol` (and the concrete dataclass when provided). `Application.configure_config` validates via `ensure_config("Application", instance, AppConfigProtocol)` and binds `AppConfigProtocol` (and `type(instance)` when non-`SimpleNamespace`).
-- `ViteProvider` drops `ViteConfig(**config)` reconstruction and consumes `self.app.make(ViteConfigProtocol)` structurally.
-- `Provider.__init__` is annotated with `Application[AppConfigProtocol]`.
-- `AIConfigProtocol.providers`, `BroadcastingConfigProtocol.connections`, `CacheConfigProtocol.stores`, `LoggingConfigProtocol.channels`, `MailConfigProtocol.mailers`, and `StorageConfigProtocol.disks` use `Mapping[str, object]`; `RedisConfigProtocol` uses `RedisOptionsConfigProtocol` and `Mapping[str, RedisConnectionConfigProtocol]`; `ServicesConfigProtocol.google` uses `OAuthProviderConfigProtocol`.
+- Move `AppConfigProtocol` to `config/protocol.py` (keeping `AppConfig` in `config/app.py` and `AppSettings` as an alias), export it from `fastapi_startkit` and `fastapi_startkit.config`, and annotate `Provider.__init__` with `Application[AppConfigProtocol]`.
+- `Application.configure_config` validates the config against `AppConfigProtocol` and binds it under both the protocol and its concrete class.
+- `Provider.resolve_config` continues returning the merged dict and, when a protocol is given, binds a concrete instance under the protocol and its class: the default instance when unconfigured, the user's object when it satisfies the protocol, or the default dataclass updated with partial overrides via `dataclasses.replace`.
 
 ### Validation
 
-`tests/core/test_config_protocol_compliance.py` (`unittest` style): verifies `Depends(<Name>ConfigProtocol)` and `Config.resolve(<Name>ConfigProtocol)` for all 14 Protocols (default and custom plain dataclasses with extra fields), package-root exports and removal of duplicate concrete `*Config` exports, `provider:publish` for all 13 configurable providers (verifying published `config/<name>.py` files contain no `Protocol` and instantiate objects satisfying their `<Name>ConfigProtocol`), `ViteProvider` extra-field tolerance, `Application` `AppConfigProtocol` validation/binding, and structural compatibility of decoupled nested Protocols.
+`tests/core/test_config_protocol_compliance.py` verifies protocol placement and exports, `Provider.__init__` typing, `Application` validation and binding, and `resolve_config` binding across default, full, partial dataclass, and dict sources.

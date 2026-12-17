@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping
+from dataclasses import fields, is_dataclass, replace
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from fastapi_startkit.support import Str
@@ -37,34 +37,32 @@ class Provider:
         if settings is not None:
             self.ensure_settings_shape(user_config, settings)
         default_instance = default()
-        default_config = (
-            Dataclass.to_dict(vars(default_instance))
-            if isinstance(default_instance, SimpleNamespace)
-            else Dataclass.to_dict(default_instance)
-        )
+        default_config = Dataclass.to_dict(default_instance)
 
         if settings is not None and self.app is not None:
-            bound = self._build_settings_binding(default_instance, user_config, settings)
-            self.app.bind(settings, bound)
-            if type(bound) not in (dict, settings, SimpleNamespace):
-                self.app.bind(type(bound), bound)
+            bound = self._resolve_settings_instance(default_instance, user_config, settings)
+            if bound is not None:
+                self.app.bind(settings, bound)
+                if not isinstance(bound, dict):
+                    self.app.bind(type(bound), bound)
 
         return {**default_config, **user_config}
 
-    def _build_settings_binding(self, default_instance: object, user_config: dict[str, Any], settings: type) -> object:
-        default_obj = SimpleNamespace(**default_instance) if isinstance(default_instance, Mapping) else default_instance
+    def _resolve_settings_instance(
+        self, default_instance: object, user_config: dict[str, Any], settings: type
+    ) -> object | None:
         if not user_config:
-            return default_obj
+            return default_instance
         if isinstance(self._config, settings):
             return self._config
-        base_attrs = {
-            name: getattr(default_obj, name) for name in protocol_members(settings) if hasattr(default_obj, name)
-        }
-        if isinstance(self._config, Mapping):
-            overrides = dict(self._config)
-        else:
-            overrides = {key: getattr(self._config, key) for key in user_config if hasattr(self._config, key)}
-        return SimpleNamespace(**{**base_attrs, **overrides})
+        if is_dataclass(default_instance) and not isinstance(default_instance, type):
+            field_names = {f.name for f in fields(default_instance) if f.init}
+            if isinstance(self._config, Mapping):
+                overrides = {k: v for k, v in self._config.items() if k in field_names}
+            else:
+                overrides = {k: getattr(self._config, k) for k in field_names if hasattr(self._config, k)}
+            return replace(default_instance, **overrides)
+        return None
 
     def ensure_settings_shape(self, user_config: Any, settings: type) -> None:
         if not user_config:

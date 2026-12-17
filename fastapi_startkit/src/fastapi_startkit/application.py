@@ -3,7 +3,6 @@ import shlex
 import warnings
 from fastapi_startkit.foundation.app_provider import AppProvider
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Optional
 from typing import Type, Callable, Any, List, TypeVar, Generic, cast
 
@@ -229,8 +228,7 @@ class Application(Container, Generic[TConfig]):
         ensure_config("Application", instance, AppConfigProtocol)
         self._config_instance = instance
         self.bind(AppConfigProtocol, instance)
-        if type(instance) is not SimpleNamespace:
-            self.bind(type(instance), instance)
+        self.bind(type(instance), instance)
 
     @property
     def config(self) -> TConfig:
