@@ -105,6 +105,9 @@ class Application(Container, Generic[TConfig]):
             else:
                 provider_class = provider_data
 
+            if provider_class is AppProvider and not config:
+                config = self._config_instance
+
             provider = provider_class(self, config=config)
             if callable(getattr(provider, "config", None)):
                 provider.config()

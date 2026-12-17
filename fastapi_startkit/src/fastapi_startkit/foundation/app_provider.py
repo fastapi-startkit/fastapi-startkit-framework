@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import override
 
 from fastapi_startkit.config import AppConfigProtocol
 from fastapi_startkit.console.db_install_command import DbInstallCommand
@@ -8,10 +9,15 @@ from fastapi_startkit.support import Provider
 
 
 class AppProvider(Provider):
-    def register(self) -> None:
-        self.app.bind(AppConfigProtocol, self.app.config)
-        self.app.bind(type(self.app.config), self.app.config)
+    @override
+    def config(self) -> AppConfigProtocol:
+        return self.validate_config(AppConfigProtocol, self._config)
 
+    @override
+    def register(self) -> None:
+        pass
+
+    @override
     def boot(self) -> None:
         self.publishes({Path(__file__).resolve().parent.parent.joinpath("config/app.py"): "config/app.py"})
         self.commands([PublishCommand, DbInstallCommand, QueueInstallCommand])
