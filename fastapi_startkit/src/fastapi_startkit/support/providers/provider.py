@@ -8,7 +8,8 @@ from fastapi_startkit.support.config.ensure import ensure_config, protocol_membe
 from fastapi_startkit.support.dataclass import Dataclass
 
 if TYPE_CHECKING:
-    from fastapi_startkit.application import Application, AppConfig
+    from fastapi_startkit.application import Application
+    from fastapi_startkit.config import AppConfig
     from fastapi_startkit.console.command import Command
 
 _UNSET = object()
