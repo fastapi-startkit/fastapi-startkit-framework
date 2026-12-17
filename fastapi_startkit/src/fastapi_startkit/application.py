@@ -1,10 +1,10 @@
 import os
 import shlex
 import warnings
+from collections.abc import Callable
 from fastapi_startkit.foundation.app_provider import AppProvider
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
-from typing import Type, Callable, Any, List, TypeVar, Generic, cast
+from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
 from .config import AppConfig, AppConfigProtocol
 from .configuration.providers import ConfigurationProvider
@@ -39,8 +39,8 @@ class Application(Container, Generic[TConfig]):
         base_path: str | Path | None = None,
         env: str | None = None,
         providers=None,
-        config: Type[TConfig] | None = None,
-        exception_handler: Type[ExceptionHandler] | None = None,
+        config: type[TConfig] | None = None,
+        exception_handler: type[ExceptionHandler] | None = None,
         fastapi: "FastAPI | None" = None,
     ):
         super().__init__()
@@ -59,7 +59,7 @@ class Application(Container, Generic[TConfig]):
         self.published_resources = {}
         self.commands = []
         self._config: Callable[[], TConfig] = config or cast(Callable[[], TConfig], AppConfig)
-        self._config_instance: Optional[TConfig] = None
+        self._config_instance: TConfig | None = None
         self._exception_handler_class = exception_handler or ExceptionHandler
         self.exception_manager: ExceptionHandler
 
@@ -72,7 +72,7 @@ class Application(Container, Generic[TConfig]):
         self.resolve_environment()
         self.configure_config()
         self.configure_paths()
-        self._fastapi: Optional["FastAPI"] = fastapi
+        self._fastapi: "FastAPI | None" = fastapi
         self.register_providers()
         self.load_providers()
 
@@ -250,7 +250,7 @@ class Application(Container, Generic[TConfig]):
 
         return self
 
-    def add_commands(self, commands: List):
+    def add_commands(self, commands: list[Any]):
         self.commands.extend(commands)
 
     def handle_command(self) -> int:
