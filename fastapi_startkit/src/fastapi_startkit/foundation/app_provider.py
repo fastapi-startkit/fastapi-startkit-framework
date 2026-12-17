@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import override
 
-from fastapi_startkit.config import AppConfig
+from fastapi_startkit.config.app import AppConfig
 from fastapi_startkit.console.db_install_command import DbInstallCommand
 from fastapi_startkit.console.publish_command import PublishCommand
 from fastapi_startkit.console.queue_install_command import QueueInstallCommand
