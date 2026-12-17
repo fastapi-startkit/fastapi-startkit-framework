@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient
 import fastapi_startkit
 from fastapi_startkit import AppConfigProtocol, Config, Depends
 import fastapi_startkit.config as app_config_module
+import fastapi_startkit.config.app as app_config_file
+import fastapi_startkit.config.protocol as app_config_protocol_module
 from fastapi_startkit.application import Application
 from fastapi_startkit.container.container import Container
 from fastapi_startkit.support import Provider
@@ -68,6 +70,9 @@ class TestCoreConfigProtocolCompliance(unittest.TestCase):
         self.assertIn("AppConfigProtocol", fastapi_startkit.__all__)
         self.assertIs(app_config_module.AppConfigProtocol, AppConfigProtocol)
         self.assertIn("AppConfigProtocol", app_config_module.__all__)
+        self.assertIs(app_config_protocol_module.AppConfigProtocol, AppConfigProtocol)
+        self.assertEqual(AppConfigProtocol.__module__, "fastapi_startkit.config.protocol")
+        self.assertFalse(hasattr(app_config_file, "AppConfigProtocol"))
 
     def test_provider_init_annotated_with_app_config_protocol(self):
         hints = get_type_hints(
