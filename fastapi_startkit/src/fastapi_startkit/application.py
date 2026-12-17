@@ -55,8 +55,8 @@ class Application(Container, Generic[TConfig]):
         self.base_path: Path = Path(base_path) if base_path else Path(os.getcwd())
         self.env: str | None = env
         self.providers: list[Any] = []
-        self.published_resources = {}
-        self.commands = []
+        self.published_resources: dict[str, dict[str | Path, str]] = {}
+        self.commands: list[Any] = []
         self._config: Callable[[], TConfig] = config or cast(Callable[[], TConfig], AppConfig)
         self._config_instance: TConfig | None = None
         self._exception_handler_class = exception_handler or ExceptionHandler
