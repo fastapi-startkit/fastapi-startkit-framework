@@ -2,7 +2,6 @@ import os
 import shlex
 import warnings
 from collections.abc import Callable, Sequence
-from fastapi_startkit.foundation.app_provider import AppProvider
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
@@ -11,6 +10,7 @@ from .configuration.providers import ConfigurationProvider
 from .container import Container
 from .events import EventServiceProvider
 from .environment.environment import Environment
+from .foundation.app_provider import AppProvider
 from .support.config import ensure_config
 from .support.providers.provider import Provider
 
@@ -39,7 +39,7 @@ class Application(Container, Generic[TConfig]):
         self,
         base_path: str | Path | None = None,
         env: str | None = None,
-        providers=None,
+        providers: Sequence[type[Provider] | tuple[type[Provider], object] | Provider] | None = None,
         config: type[TConfig] | None = None,
         exception_handler: type[ExceptionHandler] | None = None,
         fastapi: "FastAPI | None" = None,
