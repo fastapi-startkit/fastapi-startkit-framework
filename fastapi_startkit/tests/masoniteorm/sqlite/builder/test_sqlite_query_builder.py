@@ -72,6 +72,33 @@ class TestSQLiteQueryBuilder(TestCase):
             'SELECT * FROM "users" LEFT JOIN "profiles" ON "users"."id" = "profiles"."user_id"',
         )
 
+    async def test_join_with_callback_adds_value_condition(self):
+        sql = (
+            User.query()
+            .left_join(
+                "profiles",
+                lambda join: join.on("users.id", "=", "profiles.user_id").on_value("profiles.kind", "primary"),
+            )
+            .to_sql()
+        )
+        self.assertEqual(
+            sql,
+            'SELECT * FROM "users" LEFT JOIN "profiles" ON "users"."id" = "profiles"."user_id" '
+            'AND "profiles"."kind" = \'primary\'',
+        )
+
+    async def test_join_with_callback_supports_or_conditions(self):
+        sql = (
+            User.query()
+            .join("profiles", lambda join: join.on("users.id", "=", "profiles.user_id").or_on_value("profiles.kind", 1))
+            .to_sql()
+        )
+        self.assertEqual(
+            sql,
+            'SELECT * FROM "users" INNER JOIN "profiles" ON "users"."id" = "profiles"."user_id" '
+            'OR "profiles"."kind" = \'1\'',
+        )
+
     async def test_or_where(self):
         sql = User.query().where("age", "20").or_where("age", "<", 20).to_sql()
         self.assertEqual(

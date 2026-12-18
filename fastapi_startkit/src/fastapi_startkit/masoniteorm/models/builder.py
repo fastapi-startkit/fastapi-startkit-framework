@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
 TModel = TypeVar("TModel", bound="Model")
 
+type JoinCallback = Callable[[JoinClause], Any]
+
 # where(lambda q: q.where(...)) — the callable receives a nested builder and
 # returns it, which the parent renders as a parenthesised subgroup.
 type WhereGroup[M: "Model"] = Callable[["QueryBuilder[M]"], "QueryBuilder[M]"]
@@ -400,10 +402,14 @@ class QueryBuilder(EagerLoadMixin, SupportMixin, Generic[TModel]):
         self._wheres += (BetweenExpression(column, low, high, "NOT BETWEEN"),)
         return self
 
-    def left_join(self, table: str, column1: str, equality: str, column2: str) -> "Self":
+    def left_join(
+        self, table: str, column1: "str | JoinCallback", equality: str | None = None, column2: str | None = None
+    ) -> "Self":
         return self.join(table, column1, equality, column2, clause="left")
 
-    def right_join(self, table: str, column1: str, equality: str, column2: str) -> "Self":
+    def right_join(
+        self, table: str, column1: "str | JoinCallback", equality: str | None = None, column2: str | None = None
+    ) -> "Self":
         # SQLite doesn't support RIGHT JOIN — use left join as fallback
         return self.join(table, column1, equality, column2, clause="right")
 
@@ -814,9 +820,19 @@ class QueryBuilder(EagerLoadMixin, SupportMixin, Generic[TModel]):
             )
         return json.dumps([float(value) for value in vector])
 
-    def join(self, table: str, column1: str, equality: str, column2: str, clause: str = "join") -> "Self":
+    def join(
+        self,
+        table: str,
+        column1: "str | JoinCallback",
+        equality: str | None = None,
+        column2: str | None = None,
+        clause: str = "join",
+    ) -> "Self":
         join_clause = JoinClause(table, clause=clause)
-        join_clause.on(column1, equality, column2)
+        if callable(column1):
+            column1(join_clause)
+        else:
+            join_clause.on(column1, equality, column2)
         self._joins += (join_clause,)
         return self
 
