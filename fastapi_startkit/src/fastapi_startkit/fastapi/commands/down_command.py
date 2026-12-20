@@ -102,7 +102,10 @@ class DownCommand(Command):
 
     def _resolve_secret(self) -> str | None:
         secret = self.option("secret")
-        if secret:
+        if secret is not None:
+            normalized = str(secret).strip("/")
+            if not normalized:
+                raise ValueError("Invalid --secret value. Secret must contain non-slash characters.")
             return str(secret)
         if self.option("with-secret"):
             return str(uuid.uuid4())
@@ -120,11 +123,11 @@ class DownCommand(Command):
             retry = self._parse_int_option("retry", min_value=1)
             refresh = self._parse_int_option("refresh", min_value=1)
             template = self._read_render_template()
+            secret = self._resolve_secret()
         except (ValueError, FileNotFoundError) as exc:
             self.line_error(str(exc), style="error")
             return 1
 
-        secret = self._resolve_secret()
         payload: dict[str, Any] = {
             "time": int(time.time()),
             "status": status if status is not None else 503,

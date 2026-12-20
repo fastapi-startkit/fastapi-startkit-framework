@@ -63,6 +63,13 @@ class TestFileBasedMaintenanceMode(unittest.TestCase):
                 self.down_path.write_text(content, encoding="utf-8")
                 self.assertEqual(self.store.data(), {})
 
+    def test_data_handles_invalid_utf8_bytes(self) -> None:
+        self.down_path.parent.mkdir(parents=True, exist_ok=True)
+        self.down_path.write_bytes(b"\xff\xfe\x80\x81")
+
+        self.assertTrue(self.store.active())
+        self.assertEqual(self.store.data(), {})
+
 
 class TestMaintenanceModeBypassCookie(unittest.TestCase):
     def test_create_and_verify_valid_cookie(self) -> None:
@@ -196,6 +203,9 @@ class TestDownAndUpCommands(unittest.TestCase):
             ("--retry=0", "Invalid --retry"),
             ("--refresh=-5", "Invalid --refresh"),
             ("--render=missing.html", "Maintenance view file not found"),
+            ('--secret="/"', "Invalid --secret"),
+            ('--secret="///"', "Invalid --secret"),
+            ('--secret=""', "Invalid --secret"),
         ]
         for args, expected_error in cases:
             with self.subTest(args=args):
@@ -307,6 +317,40 @@ class TestPreventRequestsDuringMaintenance(unittest.TestCase):
         self.assertEqual(redirected.status_code, 302)
         self.assertEqual(redirected.headers["location"], "https://status.example.com")
 
+    def test_redirect_option_with_query_string_avoids_loop(self) -> None:
+        self.app.run("down", '--redirect="/maintenance?reason=deploy"')
+
+        redirected = self.client.get("/dashboard", follow_redirects=False)
+        self.assertEqual(redirected.status_code, 302)
+        self.assertEqual(redirected.headers["location"], "/maintenance?reason=deploy")
+
+        target = self.client.get("/maintenance?reason=deploy", follow_redirects=False)
+        self.assertEqual(target.status_code, 503)
+
+    def test_slash_only_secret_payload_does_not_bypass_root(self) -> None:
+        for secret in ["/", "///"]:
+            with self.subTest(secret=secret):
+                self.maintenance.activate({"status": 503, "secret": secret})
+                client = TestClient(self.app.fastapi)
+                response = client.get("/", follow_redirects=False)
+                self.assertEqual(response.status_code, 503)
+                self.assertNotIn(MAINTENANCE_BYPASS_COOKIE_NAME, response.cookies)
+
+    def test_secret_url_with_trailing_slash_and_query_string_allows_bypass(self) -> None:
+        self.app.run("down", '--secret="my-secret-token"')
+
+        for path in ["/my-secret-token/", "/my-secret-token?foo=bar"]:
+            with self.subTest(path=path):
+                client = TestClient(self.app.fastapi)
+                bypass = client.get(path, follow_redirects=False)
+                self.assertEqual(bypass.status_code, 302)
+                self.assertEqual(bypass.headers["location"], "/")
+                self.assertIn(MAINTENANCE_BYPASS_COOKIE_NAME, bypass.cookies)
+
+                allowed = client.get("/dashboard")
+                self.assertEqual(allowed.status_code, 200)
+                self.assertEqual(allowed.json(), {"page": "dashboard"})
+
     def test_secret_url_sets_signed_cookie_and_allows_bypass(self) -> None:
         self.app.run("down", '--secret="my-secret-token"')
 
@@ -388,6 +432,7 @@ class TestPreventRequestsDuringMaintenance(unittest.TestCase):
 
         self.assertEqual(client.get("/health").status_code, 200)
         self.assertEqual(client.get("/status/check").status_code, 200)
+        self.assertEqual(client.get("/Health").status_code, 503)
         self.assertEqual(client.get("/dashboard").status_code, 503)
 
     def test_empty_payload_passes_through(self) -> None:

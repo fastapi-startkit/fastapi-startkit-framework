@@ -16,6 +16,7 @@ import time
 import uuid
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, cast
+from urllib.parse import urlsplit
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
@@ -116,7 +117,7 @@ class PreventRequestsDuringMaintenance:
         redirect = data.get("redirect")
         if isinstance(redirect, str) and redirect:
             target = self._normalize_redirect(redirect)
-            if request.url.path != target:
+            if self._should_redirect(request.url.path, target):
                 response = RedirectResponse(url=target, status_code=302)
                 await response(scope, receive, send)
                 return
@@ -134,12 +135,15 @@ class PreventRequestsDuringMaintenance:
         stripped = path.lstrip("/")
         for pattern in self.except_paths:
             normalized = pattern.lstrip("/")
-            if fnmatch.fnmatch(stripped, normalized) or fnmatch.fnmatch(path, pattern):
+            if fnmatch.fnmatchcase(stripped, normalized) or fnmatch.fnmatchcase(path, pattern):
                 return True
         return False
 
     def _matches_secret_path(self, path: str, secret: str) -> bool:
-        return hmac.compare_digest(path.strip("/"), secret.strip("/"))
+        normalized_secret = secret.strip("/")
+        if not normalized_secret:
+            return False
+        return hmac.compare_digest(path.strip("/"), normalized_secret)
 
     def _has_valid_bypass_cookie(self, request: Request, secret: str) -> bool:
         cookie = request.cookies.get(MAINTENANCE_BYPASS_COOKIE_NAME)
@@ -164,6 +168,11 @@ class PreventRequestsDuringMaintenance:
         if redirect.startswith(("http://", "https://")):
             return redirect
         return "/" + redirect.lstrip("/")
+
+    def _should_redirect(self, path: str, target: str) -> bool:
+        if target.startswith(("http://", "https://")):
+            return True
+        return path != (urlsplit(target).path or "/")
 
     def _build_headers(self, data: dict[str, Any]) -> dict[str, str]:
         headers: dict[str, str] = {}

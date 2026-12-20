@@ -53,7 +53,7 @@ class FileBasedMaintenanceMode:
         try:
             raw = self.path.read_text(encoding="utf-8")
             parsed = json.loads(raw)
-        except (FileNotFoundError, json.JSONDecodeError, OSError):
+        except (OSError, ValueError):
             return {}
         return parsed if isinstance(parsed, dict) else {}
 
