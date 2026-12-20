@@ -5,7 +5,7 @@ from fastapi import FastAPI
 
 from fastapi_startkit.fastapi.commands import DownCommand, ServeCommand, UpCommand
 from fastapi_startkit.fastapi.config import FastAPIConfig, FastAPISettings
-from fastapi_startkit.fastapi.maintenance import FileBasedMaintenanceMode
+from fastapi_startkit.fastapi.maintenance import FileBasedMaintenanceMode, resolve_maintenance_mode
 from fastapi_startkit.fastapi.middleware import (
     REQUEST_ID_HEADER,
     PreventRequestsDuringMaintenance,
@@ -41,7 +41,7 @@ class FastAPIProvider(Provider):
         self._register_exception_handlers()
         self.app.add_middleware(
             PreventRequestsDuringMaintenance,
-            maintenance=self.app.make("maintenance"),
+            maintenance=resolve_maintenance_mode(self.app),
         )
         self.app.add_middleware(RequestLifecycleMiddleware)
 
