@@ -1,9 +1,16 @@
+from pathlib import Path
+
 from fastapi_startkit.fastapi.exceptions import HTTPExceptionHandler, ValidationExceptionHandler
 from fastapi import FastAPI
 
-from fastapi_startkit.fastapi.commands import ServeCommand
+from fastapi_startkit.fastapi.commands import DownCommand, ServeCommand, UpCommand
 from fastapi_startkit.fastapi.config import FastAPIConfig, FastAPISettings
-from fastapi_startkit.fastapi.middleware import REQUEST_ID_HEADER, RequestLifecycleMiddleware
+from fastapi_startkit.fastapi.maintenance import FileBasedMaintenanceMode
+from fastapi_startkit.fastapi.middleware import (
+    REQUEST_ID_HEADER,
+    PreventRequestsDuringMaintenance,
+    RequestLifecycleMiddleware,
+)
 from fastapi_startkit.support import Provider
 from fastapi_startkit.validation.openapi import document_query_input
 
@@ -16,6 +23,12 @@ class FastAPIProvider(Provider):
         config = self.resolve_config(FastAPIConfig, FastAPISettings)
         self.merge_config_from(config, self.provider_key)
 
+        if not self.app.has("maintenance"):
+            self.app.bind(
+                "maintenance",
+                FileBasedMaintenanceMode(Path(self.app.storage_path("framework/down"))),
+            )
+
         fastapi = self.app._fastapi or FastAPI(title=config["title"], version="1.0.0")
         document_query_input(fastapi)
 
@@ -24,8 +37,12 @@ class FastAPIProvider(Provider):
     def boot(self):
         import os
 
-        self.commands([ServeCommand])
+        self.commands([ServeCommand, DownCommand, UpCommand])
         self._register_exception_handlers()
+        self.app.add_middleware(
+            PreventRequestsDuringMaintenance,
+            maintenance=self.app.make("maintenance"),
+        )
         self.app.add_middleware(RequestLifecycleMiddleware)
 
         source = os.path.abspath(os.path.join(os.path.dirname(__file__), "../config/fastapi.py"))
