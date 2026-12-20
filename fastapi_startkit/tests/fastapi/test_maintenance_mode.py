@@ -4,6 +4,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from cleo.testers.command_tester import CommandTester
@@ -25,6 +26,7 @@ from fastapi_startkit.fastapi import (
     UpCommand,
 )
 from fastapi_startkit.fastapi.middleware import REQUEST_ID_HEADER
+from fastapi_startkit.support import Provider
 
 
 class TestFileBasedMaintenanceMode(unittest.TestCase):
@@ -456,3 +458,80 @@ class TestPreventRequestsDuringMaintenance(unittest.TestCase):
 
         asyncio.run(middleware({"type": "lifespan"}, mock.AsyncMock(), mock.AsyncMock()))
         self.assertEqual(received_scopes, ["lifespan"])
+
+
+class InMemoryMaintenanceMode:
+    def __init__(self) -> None:
+        self._payload: dict[str, Any] | None = None
+
+    def activate(self, payload: dict[str, Any]) -> None:
+        self._payload = dict(payload)
+
+    def deactivate(self) -> None:
+        self._payload = None
+
+    def active(self) -> bool:
+        return self._payload is not None
+
+    def data(self) -> dict[str, Any]:
+        return dict(self._payload) if self._payload is not None else {}
+
+
+class TestFastAPIProviderMaintenanceBoot(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._original_container_instance = Container._instance
+        self.addCleanup(self._restore_container)
+
+    def _restore_container(self) -> None:
+        Container._instance = self._original_container_instance
+
+    def test_boots_cleanly_when_subclass_overrides_register_without_maintenance_binding(self) -> None:
+        class CustomFastAPIProvider(FastAPIProvider):
+            def register(self) -> None:
+                self.app._fastapi = FastAPI(title="Custom App")
+
+            def boot(self) -> None:
+                super().boot()
+
+        app = Application(base_path=self.root, providers=[CustomFastAPIProvider])
+        self.assertFalse(app.has("maintenance"))
+
+        @app.fastapi.get("/ping")
+        def ping():
+            return {"ok": True}
+
+        client = TestClient(app.fastapi)
+        self.assertEqual(client.get("/ping").status_code, 200)
+
+        self.assertEqual(app.run("down"), 0)
+        self.assertEqual(client.get("/ping").status_code, 503)
+
+        self.assertEqual(app.run("up"), 0)
+        self.assertEqual(client.get("/ping").status_code, 200)
+
+    def test_boots_with_custom_bound_maintenance_implementation(self) -> None:
+        custom_maintenance = InMemoryMaintenanceMode()
+
+        class CustomMaintenanceProvider(Provider):
+            def register(self) -> None:
+                self.app.bind("maintenance", custom_maintenance)
+
+        app = Application(
+            base_path=self.root,
+            providers=[CustomMaintenanceProvider, FastAPIProvider],
+        )
+        self.assertIs(app.make("maintenance"), custom_maintenance)
+
+        @app.fastapi.get("/ping")
+        def ping():
+            return {"ok": True}
+
+        client = TestClient(app.fastapi)
+        self.assertEqual(client.get("/ping").status_code, 200)
+
+        custom_maintenance.activate({"status": 503})
+        self.assertEqual(client.get("/ping").status_code, 503)
+
+        custom_maintenance.deactivate()
+        self.assertEqual(client.get("/ping").status_code, 200)
