@@ -43,6 +43,7 @@ Option 3.
 - Add `OpenRouterConfig` (`driver="openai-compatible"`, `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL` defaulting to `https://openrouter.ai/api/v1`, `models={"default_audio": "openai/gpt-4o-mini-tts"}`), register `"openrouter"` in `AIConfig.providers`, and export `OpenRouterConfig` from `fastapi_startkit.ai`.
 - Mirror `Image` on `Audio`: add optional `config` parameter on `Audio`/`Audio.of`, add `.provider(name)`, resolve provider name from explicit override, then `ai.default_for_audio`, then `ai.default_audio`, then `ai.default`, then `"openai"`; resolve model from explicit `.model(name)` then `ai.providers.{name}.models.default_audio` then `AIConfig` fallback then `"tts-1"`.
 - Route `provider_name == "openrouter"` to `OpenAIAudioFactory` with OpenRouter's `api_key` and `base_url` (falling back to `OpenRouterConfig()` defaults when config is unbooted or missing the entry), because OpenRouter exposes an OpenAI-compatible `POST /api/v1/audio/speech` endpoint.
+- Alias `"gemini"` to `"google"` in `Audio` (checking `providers["gemini"]` first if configured, then `providers["google"]`, then `GoogleConfig().key`), and add `"default_audio": "gemini-2.5-flash-preview-tts"` to `GoogleConfig.models` so Google/Gemini audio does not fall back to OpenAI's `"tts-1"`.
 - For any other provider name configured under `ai.providers`, fall back to resolving the audio factory through its `driver` (`openai`, `openai-compatible`, `google`, `elevenlabs`), matching the driver-based pattern in ADR 088.
 
 ### Validation

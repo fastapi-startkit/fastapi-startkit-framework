@@ -217,9 +217,14 @@ class Audio:
         default_model = self._configured_default_audio_model(ai_config, provider_name)
         if default_model:
             return default_model
+        normalized = "google" if provider_name == "gemini" else provider_name
+        if normalized != provider_name:
+            aliased_model = self._configured_default_audio_model(ai_config, normalized)
+            if aliased_model:
+                return aliased_model
         from .config.ai import AIConfig  # noqa: PLC0415
 
-        fallback_model = self._configured_default_audio_model(AIConfig(), provider_name)
+        fallback_model = self._configured_default_audio_model(AIConfig(), normalized)
         if fallback_model:
             return fallback_model
         return "tts-1"
@@ -258,7 +263,15 @@ class Audio:
 
         if provider_name == "openai":
             return OpenAIAudioFactory(api_key=api_key, base_url=base_url)
-        if provider_name == "google":
+        if provider_name in ("google", "gemini"):
+            if provider_name == "gemini":
+                gemini_cfg = _read(providers, "gemini")
+                if gemini_cfg is not None:
+                    google_key = _read(gemini_cfg, "key") or google_key
+            if google_key is None:
+                from .config.config import GoogleConfig  # noqa: PLC0415
+
+                google_key = GoogleConfig().key or None
             return GoogleAudioFactory(api_key=google_key)
         if provider_name == "elevenlabs":
             return ElevenLabsAudioFactory(api_key=elevenlabs_key)

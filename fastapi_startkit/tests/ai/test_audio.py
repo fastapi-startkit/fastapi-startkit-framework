@@ -568,3 +568,38 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         assert isinstance(custom_provider, OpenAIAudioFactory)
         assert custom_provider._api_key == "tts-key"
         assert custom_provider._base_url == "https://tts.example/v1"
+
+    def test_gemini_alias_resolves_to_google_factory_and_model(self):
+        from dataclasses import dataclass
+
+        from fastapi_startkit.ai import AIConfig, GoogleConfig
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        @dataclass
+        class CustomAIConfig(AIConfig):
+            default: str = "gemini"
+            default_for_audio: str = "gemini"
+
+        ai_config = CustomAIConfig(providers={"google": GoogleConfig(key="g-env-key")})
+
+        audio = Audio.of("Hello", config=ai_config)
+        provider = audio._resolve_provider()
+        assert isinstance(provider, GoogleAudioFactory)
+        assert provider._api_key == "g-env-key"
+        assert audio._resolve_model() == "gemini-2.5-flash-preview-tts"
+        assert Audio.of("Hello", config=ai_config).provider("google")._resolve_model() == "gemini-2.5-flash-preview-tts"
+        assert GoogleConfig().models["default_audio"] == "gemini-2.5-flash-preview-tts"
+
+    def test_gemini_falls_back_to_env_when_unbooted(self):
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        with (
+            patch("fastapi_startkit.ai.audio.Config", None),
+            patch.dict(os.environ, {"GEMINI_API_KEY": "gem-standalone-key"}),
+        ):
+            audio = Audio.of("Hello").provider("gemini")
+            provider = audio._resolve_provider()
+
+        assert isinstance(provider, GoogleAudioFactory)
+        assert provider._api_key == "gem-standalone-key"
+        assert audio._resolve_model() == "gemini-2.5-flash-preview-tts"
