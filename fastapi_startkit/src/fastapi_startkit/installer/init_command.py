@@ -97,8 +97,8 @@ class InitCommand(Command):
             raise ValueError("uv is required to install dependencies. Install uv or pass --no-deps.")
         write_plan(plan)
         self.line("Application files created.")
-        self.line(f"Next: cd {shlex.quote(str(plan.directory))}")
         if self.option("no-deps"):
+            self.line(f"Next: cd {shlex.quote(str(plan.directory))}")
             self.line("Run uv sync to install dependencies and create uv.lock.")
         else:
             self.line("Installing Python dependencies...")
@@ -117,6 +117,11 @@ class InitCommand(Command):
                 )
                 return 1
             self.line("Your application is ready.")
+            self.line(f"Next: cd {shlex.quote(str(plan.directory))}")
+        if selections["database"] in ("postgres", "mysql"):
+            self.line("Configure database credentials in .env and start the database server before migrating.")
+        if selections["database"] != "none":
+            self.line("Migrate: uv run python artisan db:migrate")
         if selections["app"] != "worker":
             self.line("Run: uv run python artisan serve")
         if selections["app"] != "web":
@@ -125,10 +130,6 @@ class InitCommand(Command):
                 self.line("Run the HTTP server and queue worker in separate terminals.")
         if plan.frontend != "none":
             self.line("In another terminal: npm install && npm run dev (Node.js 22.12+).")
-        if selections["database"] in ("postgres", "mysql"):
-            self.line("Configure database credentials in .env and start the database server before migrating.")
-        if selections["database"] != "none":
-            self.line("Migrate: uv run python artisan db:migrate")
         return 0
 
     def prompts(self) -> Prompter | ClassicPrompts:
