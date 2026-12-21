@@ -42,7 +42,7 @@ Option 3.
 
 - Add `OpenRouterConfig` (`driver="openai-compatible"`, `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL` defaulting to `https://openrouter.ai/api/v1`, `models={"default_audio": "openai/gpt-4o-mini-tts"}`), register `"openrouter"` in `AIConfig.providers`, and export `OpenRouterConfig` from `fastapi_startkit.ai`.
 - Add `Lab.config(provider=None, model_type=ModelType.TEXT)` delegating to `LabConfig.resolve(provider or self.value, model_type)`, and extend `LabConfig.resolve` to honor `ai.default_for_<type>` → `ai.<type.key>` → `ai.default` and alias `"gemini"` to `"google"` when `"gemini"` is not explicitly configured.
-- Add `.provider(name)` on `Audio` and delegate audio factory and model resolution to `Lab.get_audio_factory(self._provider)` / `LabConfig.resolve(self._provider, ModelType.AUDIO)`, with `LabConfig.get_audio_factory()` dispatching by `Lab` driver (`OPENAI` / `OPENAI_COMPATIBLE` → `OpenAIAudioFactory`, `GOOGLE` → `GoogleAudioFactory`, `ELEVENLABS` → `ElevenLabsAudioFactory`).
+- Add `.provider(name)` on `Audio` and delegate audio factory and model resolution to `LabConfig.resolve(self._provider, ModelType.AUDIO)` + `Lab.get_audio_factory(config)`, dispatching by `Lab` driver (`OPENAI` / `OPENAI_COMPATIBLE` → `OpenAIAudioFactory`, `GOOGLE` → `GoogleAudioFactory`, `ELEVENLABS` → `ElevenLabsAudioFactory`).
 - Add `"default_audio": "gemini-2.5-flash-preview-tts"` to `GoogleConfig.models` and `"default_audio": "tts-1"` to `OpenAIConfig.models`.
 
 ### Validation

@@ -80,6 +80,22 @@ class Lab(StrEnum):
     def get_client_options(self) -> dict[str, str]:
         return LabConfig(self.value, self).get_client_options()
 
+    def get_audio_factory(self, config: LabConfig | None = None) -> AudioFactory:
+        lab_config = config or LabConfig(self.value, self)
+        api_key = lab_config.setting("key") or None
+        base_url = lab_config.setting("url") or None
+        match self:
+            case Lab.OPENAI | Lab.OPENAI_COMPATIBLE:
+                return OpenAIAudioFactory(api_key=api_key, base_url=base_url)
+            case Lab.GOOGLE:
+                return GoogleAudioFactory(api_key=api_key)
+            case Lab.ELEVENLABS:
+                return ElevenLabsAudioFactory(api_key=api_key)
+            case _:
+                raise ValueError(
+                    f"Unknown audio provider: {lab_config.name!r}. Use 'openai', 'google', 'elevenlabs', or 'openrouter'."
+                )
+
     def config(self, provider: str | None = None, model_type: ModelType = ModelType.TEXT) -> LabConfig:
         return LabConfig.resolve(provider or self.value, model_type)
 
@@ -94,10 +110,6 @@ class Lab(StrEnum):
         model_type: ModelType = ModelType.TEXT,
     ) -> str:
         return LabConfig.resolve(provider, model_type).get_model_url(model, model_type)
-
-    @staticmethod
-    def get_audio_factory(provider: str | None = None) -> AudioFactory:
-        return LabConfig.resolve(provider, ModelType.AUDIO).get_audio_factory()
 
 
 @dataclass(frozen=True)
@@ -148,21 +160,6 @@ class LabConfig:
 
     def get_model_url(self, model: str | None = None, model_type: ModelType = ModelType.TEXT) -> str:
         return f"{self.get_provider_key()}:{self.get_model(model, model_type)}"
-
-    def get_audio_factory(self) -> AudioFactory:
-        api_key = self.setting("key") or None
-        base_url = self.setting("url") or None
-        match self.driver:
-            case Lab.OPENAI | Lab.OPENAI_COMPATIBLE:
-                return OpenAIAudioFactory(api_key=api_key, base_url=base_url)
-            case Lab.GOOGLE:
-                return GoogleAudioFactory(api_key=api_key)
-            case Lab.ELEVENLABS:
-                return ElevenLabsAudioFactory(api_key=api_key)
-            case _:
-                raise ValueError(
-                    f"Unknown audio provider: {self.name!r}. Use 'openai', 'google', 'elevenlabs', or 'openrouter'."
-                )
 
     def _options(self, mapping: dict[str, dict[str, str]]) -> dict[str, str]:
         options: dict[str, str] = {}

@@ -164,4 +164,5 @@ class Audio:
         return AudioResponse(data=data, fmt=self._response_format)
 
     def _resolve_provider(self, lab_config: LabConfig | None = None) -> AudioFactory:
-        return (lab_config or LabConfig.resolve(self._provider, ModelType.AUDIO)).get_audio_factory()
+        lab_config = lab_config or LabConfig.resolve(self._provider, ModelType.AUDIO)
+        return lab_config.driver.get_audio_factory(lab_config)
