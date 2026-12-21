@@ -2,8 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
+
+from dotty_dict import dotty
 
 from fastapi_startkit import Config
+from fastapi_startkit.support.dataclass import Dataclass
 
 from .audio_factory import (
     AudioFactory,
@@ -36,6 +40,13 @@ CHAT_OPTIONS: dict[str, dict[str, str]] = {
 }
 
 KEYLESS_API_KEY = "not-needed"
+
+
+def _default_provider(name: str) -> dict[str, Any] | None:
+    from .config.default import AIConfig  # noqa: PLC0415
+
+    provider = AIConfig().providers.get(name)
+    return Dataclass.to_dict(provider) if provider is not None else None
 
 
 class ModelType(StrEnum):
@@ -160,7 +171,10 @@ class LabConfig:
         )
         if name == "gemini" and Config.get("ai.providers.gemini") is None:
             name = "google"
-        driver = Config.get(f"ai.providers.{name}.driver") or name
+        driver = Config.get(f"ai.providers.{name}.driver")
+        if not driver and name and (default := _default_provider(name)):
+            driver = default.get("driver")
+        driver = driver or name
         if driver not in Lab:
             drivers = ", ".join(lab.value for lab in Lab)
             raise ValueError(f"AI provider {name!r} uses unknown driver {driver!r}. Use one of: {drivers}.")
@@ -170,8 +184,15 @@ class LabConfig:
     def value(self) -> str:
         return self.name
 
-    def setting(self, key: str):
-        return Config.get(f"ai.providers.{self.name}.{key}")
+    def setting(self, key: str) -> Any:
+        value = Config.get(f"ai.providers.{self.name}.{key}")
+        if (
+            value is None
+            and Config.get(f"ai.providers.{self.name}") is None
+            and (default := _default_provider(self.name))
+        ):
+            return dotty(default).get(key)
+        return value
 
     def get_api_key(self) -> str:
         key = self.setting("key")
