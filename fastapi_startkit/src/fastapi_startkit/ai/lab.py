@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
@@ -154,31 +154,7 @@ class Lab(StrEnum):
         type: ModelType = ModelType.TEXT,
         config: Any = _UNSET,
     ) -> LabConfig:
-        ai_config = _load_ai_config(config)
-        name = _resolve_provider_name(ai_config, provider, type)
-        providers = _read_attr(ai_config, "providers")
-        cfg = _read_attr(providers, name)
-        lookup_name = name
-        if cfg is None:
-            lookup_name = _PROVIDER_ALIASES.get(name, name)
-            cfg = _read_attr(providers, lookup_name) if lookup_name != name else None
-            if cfg is None and lookup_name in _BUILTIN_PROVIDERS:
-                cfg = _BUILTIN_PROVIDERS[lookup_name]()
-
-        builtin = _BUILTIN_PROVIDERS.get(lookup_name)
-        driver_name = _read_str(cfg, "driver") or (builtin.driver if builtin is not None else lookup_name)
-        if driver_name not in Lab:
-            drivers = ", ".join(lab.value for lab in Lab)
-            raise ValueError(f"AI provider {name!r} uses unknown driver {driver_name!r}. Use one of: {drivers}.")
-
-        models = _read_attr(cfg, "models")
-        return LabConfig(
-            name=name,
-            driver=Lab(driver_name),
-            url=_read_str(cfg, "url"),
-            api_key=_read_str(cfg, "key"),
-            model=model or _read_str(models, type.key),
-        )
+        return LabConfig.resolve(provider=provider, model_type=type, model=model, config=config)
 
     @staticmethod
     def get_provider(provider: str | None = None, model_type: ModelType = ModelType.TEXT) -> Lab:
@@ -197,18 +173,43 @@ class Lab(StrEnum):
 class LabConfig:
     name: str
     driver: Lab
-    url: str | None = None
-    api_key: str | None = None
-    model: str | None = None
+    url: str | None = field(default=None, compare=False)
+    api_key: str | None = field(default=None, compare=False)
+    model: str | None = field(default=None, compare=False)
 
     @classmethod
-    def resolve(cls, provider: str | None = None, model_type: ModelType = ModelType.TEXT) -> LabConfig:
-        name = provider or Config.get(f"ai.{model_type.key}")
-        driver = Config.get(f"ai.providers.{name}.driver") or name
-        if driver not in Lab:
+    def resolve(
+        cls,
+        provider: str | None = None,
+        model_type: ModelType = ModelType.TEXT,
+        model: str | None = None,
+        config: Any = _UNSET,
+    ) -> LabConfig:
+        ai_config = _load_ai_config(config)
+        name = _resolve_provider_name(ai_config, provider, model_type)
+        providers = _read_attr(ai_config, "providers")
+        cfg = _read_attr(providers, name)
+        lookup_name = name
+        if cfg is None:
+            lookup_name = _PROVIDER_ALIASES.get(name, name)
+            cfg = _read_attr(providers, lookup_name) if lookup_name != name else None
+            if cfg is None and lookup_name in _BUILTIN_PROVIDERS:
+                cfg = _BUILTIN_PROVIDERS[lookup_name]()
+
+        builtin = _BUILTIN_PROVIDERS.get(lookup_name)
+        driver_name = _read_str(cfg, "driver") or (builtin.driver if builtin is not None else lookup_name)
+        if driver_name not in Lab:
             drivers = ", ".join(lab.value for lab in Lab)
-            raise ValueError(f"AI provider {name!r} uses unknown driver {driver!r}. Use one of: {drivers}.")
-        return cls(name, Lab(driver))
+            raise ValueError(f"AI provider {name!r} uses unknown driver {driver_name!r}. Use one of: {drivers}.")
+
+        models = _read_attr(cfg, "models")
+        return cls(
+            name=name,
+            driver=Lab(driver_name),
+            url=_read_str(cfg, "url"),
+            api_key=_read_str(cfg, "key"),
+            model=model or _read_str(models, model_type.key),
+        )
 
     @property
     def value(self) -> str:
@@ -224,7 +225,7 @@ class LabConfig:
         return key
 
     def get_model(self, model: str | None = None, model_type: ModelType = ModelType.TEXT) -> str:
-        return model or self.model or self.setting(f"models.{model_type.key}")
+        return model or self.setting(f"models.{model_type.key}")
 
     def get_provider_key(self) -> str:
         return self.driver.get_provider_key()
