@@ -5,12 +5,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 
-from .audio_factory import (
-    AudioFactory,
-    ElevenLabsAudioFactory,
-    GoogleAudioFactory,
-    OpenAIAudioFactory,
-)
+from .audio_factory import AudioFactory
 from .lab import Lab, LabConfig, ModelType
 
 try:
@@ -176,17 +171,4 @@ class Audio:
             return "tts-1"
 
     def _resolve_provider(self) -> AudioFactory:
-        lab = LabConfig.resolve(self._provider, ModelType.AUDIO)
-        api_key = lab.setting("key") or None
-        base_url = lab.setting("url") or None
-        match lab.driver:
-            case Lab.OPENAI | Lab.OPENAI_COMPATIBLE:
-                return OpenAIAudioFactory(api_key=api_key, base_url=base_url)
-            case Lab.GOOGLE:
-                return GoogleAudioFactory(api_key=api_key)
-            case Lab.ELEVENLABS:
-                return ElevenLabsAudioFactory(api_key=api_key)
-            case _:
-                raise ValueError(
-                    f"Unknown audio provider: {lab.name!r}. Use 'openai', 'google', 'elevenlabs', or 'openrouter'."
-                )
+        return Lab.get_audio_factory(self._provider)

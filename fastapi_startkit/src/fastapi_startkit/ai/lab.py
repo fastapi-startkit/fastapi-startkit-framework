@@ -5,6 +5,13 @@ from enum import StrEnum
 
 from fastapi_startkit import Config
 
+from .audio_factory import (
+    AudioFactory,
+    ElevenLabsAudioFactory,
+    GoogleAudioFactory,
+    OpenAIAudioFactory,
+)
+
 CLIENT_OPTIONS: dict[str, dict[str, str]] = {
     "bedrock": {
         "region": "region_name",
@@ -88,6 +95,10 @@ class Lab(StrEnum):
     ) -> str:
         return LabConfig.resolve(provider, model_type).get_model_url(model, model_type)
 
+    @staticmethod
+    def get_audio_factory(provider: str | None = None) -> AudioFactory:
+        return LabConfig.resolve(provider, ModelType.AUDIO).get_audio_factory()
+
 
 @dataclass(frozen=True)
 class LabConfig:
@@ -137,6 +148,21 @@ class LabConfig:
 
     def get_model_url(self, model: str | None = None, model_type: ModelType = ModelType.TEXT) -> str:
         return f"{self.get_provider_key()}:{self.get_model(model, model_type)}"
+
+    def get_audio_factory(self) -> AudioFactory:
+        api_key = self.setting("key") or None
+        base_url = self.setting("url") or None
+        match self.driver:
+            case Lab.OPENAI | Lab.OPENAI_COMPATIBLE:
+                return OpenAIAudioFactory(api_key=api_key, base_url=base_url)
+            case Lab.GOOGLE:
+                return GoogleAudioFactory(api_key=api_key)
+            case Lab.ELEVENLABS:
+                return ElevenLabsAudioFactory(api_key=api_key)
+            case _:
+                raise ValueError(
+                    f"Unknown audio provider: {self.name!r}. Use 'openai', 'google', 'elevenlabs', or 'openrouter'."
+                )
 
     def _options(self, mapping: dict[str, dict[str, str]]) -> dict[str, str]:
         options: dict[str, str] = {}
