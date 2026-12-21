@@ -101,6 +101,8 @@ class Audio:
         self._voice: str | None = None
         self._model: str | None = None
         self._provider: str | None = None
+        self._language: str | None = None
+        self._instructions: str | None = None
         self._speed: float = 1.0
         self._response_format: str = "mp3"
 
@@ -144,6 +146,14 @@ class Audio:
         self._provider = name
         return self
 
+    def language(self, code: str) -> "Audio":
+        self._language = code
+        return self
+
+    def instructions(self, text: str) -> "Audio":
+        self._instructions = text
+        return self
+
     def speed(self, value: float) -> "Audio":
         """Set speech speed (0.25 – 4.0, default: 1.0)."""
         self._speed = value
@@ -164,6 +174,8 @@ class Audio:
             model=lab_config.get_model(self._model, ModelType.AUDIO),
             speed=self._speed,
             fmt=self._response_format,
+            language=self._language,
+            instructions=self._instructions,
         )
         return AudioResponse(data=data, fmt=self._response_format)
 
@@ -204,6 +216,8 @@ class AudioConversation:
             raise ValueError("Speaker name must be a non-empty string.")
         if not voice or not voice.strip():
             raise ValueError("Speaker voice must be a non-empty string.")
+        if name in self._speakers:
+            raise ValueError(f"Speaker {name!r} is already registered.")
         self._speakers[name] = voice
         return self
 

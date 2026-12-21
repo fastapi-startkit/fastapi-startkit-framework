@@ -44,6 +44,8 @@ class AudioFactory(ABC):
         model: str,
         speed: float,
         fmt: str,
+        language: str | None = None,
+        instructions: str | None = None,
     ) -> bytes:
         """Convert *text* to speech and return raw audio bytes."""
 
@@ -84,6 +86,8 @@ class OpenAIAudioFactory(AudioFactory):
         model: str,
         speed: float,
         fmt: str,
+        language: str | None = None,
+        instructions: str | None = None,
     ) -> bytes:
         import openai  # noqa: PLC0415  # type: ignore[import-not-found]
 
@@ -94,13 +98,16 @@ class OpenAIAudioFactory(AudioFactory):
             if selected_voice is not None
             else getattr(openai, "omit", getattr(openai, "NOT_GIVEN", None))
         )
-        response = await client.audio.speech.create(
-            model=model,
-            voice=voice_param,
-            input=text,
-            speed=speed,
-            response_format=fmt,
-        )
+        request_kwargs: dict[str, object] = {
+            "model": model,
+            "voice": voice_param,
+            "input": text,
+            "speed": speed,
+            "response_format": fmt,
+        }
+        if instructions:
+            request_kwargs["instructions"] = instructions
+        response = await client.audio.speech.create(**request_kwargs)
         return response.read()
 
 
@@ -157,13 +164,9 @@ class GoogleAudioFactory(AudioFactory):
         model: str,
         speed: float,
         fmt: str,
+        language: str | None = None,
+        instructions: str | None = None,
     ) -> bytes:
-        """Synthesise *text* via Gemini TTS and return WAV bytes.
-
-        .. note::
-            The ``speed`` parameter is accepted for API compatibility but is
-            not currently supported by the Gemini TTS API.
-        """
         from google import genai  # noqa: PLC0415  # pyright: ignore[reportAttributeAccessIssue]
         from google.genai import types  # noqa: PLC0415  # pyright: ignore[reportMissingImports]
 
@@ -174,32 +177,44 @@ class GoogleAudioFactory(AudioFactory):
         selected_voice = voice or "alloy"
         google_voice = self._VOICE_MAP.get(selected_voice, selected_voice)
 
-        response = await asyncio.to_thread(
-            client.models.generate_content,
-            model=model,
-            contents=text,
-            config=types.GenerateContentConfig(
-                response_modalities=["AUDIO"],
-                speech_config=types.SpeechConfig(
-                    voice_config=types.VoiceConfig(
-                        prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                            voice_name=google_voice,
-                        )
-                    )
-                ),
-            ),
-        )
+        speech_kwargs: dict[str, object] = {
+            "voice_config": types.VoiceConfig(
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                    voice_name=google_voice,
+                )
+            )
+        }
+        if language:
+            speech_kwargs["language_code"] = language
 
-        candidates = response.candidates or []
-        content = candidates[0].content if candidates else None
-        parts = content.parts if content and content.parts else []
-        pcm_data = next(
-            (part.inline_data.data for part in parts if part.inline_data and part.inline_data.data),
-            None,
-        )
-        if not pcm_data:
-            raise RuntimeError(f"Google TTS model {model!r} returned no audio data.")
-        return _pcm_to_wav(pcm_data)
+        contents: object = text
+        if instructions:
+            if self._uses_speech_metadata(model):
+                contents = [
+                    types.Content(
+                        role="user",
+                        parts=[
+                            types.Part(
+                                text=text,
+                                speech_metadata=types.SpeechMetadata(style=instructions),
+                            )
+                        ],
+                    )
+                ]
+            else:
+                contents = f"{instructions}\n\n{text}"
+
+        async with client.aio as aclient:
+            response = await aclient.models.generate_content(
+                model=model,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    response_modalities=["AUDIO"],
+                    speech_config=types.SpeechConfig(**speech_kwargs),
+                ),
+            )
+
+        return self._extract_wav(response, model)
 
     @override
     async def synthesize_conversation(
@@ -252,17 +267,21 @@ class GoogleAudioFactory(AudioFactory):
             else self._build_transcript_prompt(lines, instructions)
         )
 
-        response = await asyncio.to_thread(
-            client.models.generate_content,
-            model=model,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                response_modalities=["AUDIO"],
-                speech_config=types.SpeechConfig(**speech_kwargs),
-            ),
-        )
+        async with client.aio as aclient:
+            response = await aclient.models.generate_content(
+                model=model,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    response_modalities=["AUDIO"],
+                    speech_config=types.SpeechConfig(**speech_kwargs),
+                ),
+            )
 
-        candidates = response.candidates or []
+        return self._extract_wav(response, model)
+
+    @staticmethod
+    def _extract_wav(response: object, model: str) -> bytes:
+        candidates = getattr(response, "candidates", None) or []
         content = candidates[0].content if candidates else None
         parts = content.parts if content and content.parts else []
         pcm_data = next(
@@ -368,6 +387,8 @@ class ElevenLabsAudioFactory(AudioFactory):
         model: str,
         speed: float,
         fmt: str,
+        language: str | None = None,
+        instructions: str | None = None,
     ) -> bytes:
         from elevenlabs.client import ElevenLabs  # noqa: PLC0415  # pyright: ignore[reportMissingImports]
 
