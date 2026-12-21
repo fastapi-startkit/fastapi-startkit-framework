@@ -938,6 +938,26 @@ class TestAudioConversation(IsolatedAsyncioTestCase):
             instructions="Speak cheerfully in French.",
         )
 
+    async def test_single_speaker_audio_keeps_5_param_custom_factory_compatible(self):
+        from fastapi_startkit.ai.audio_factory import AudioFactory
+
+        received: dict[str, object] = {}
+
+        class LegacyAudioFactory(AudioFactory):
+            async def synthesize(self, text: str, voice: str | None, model: str, speed: float, fmt: str) -> bytes:
+                received.update(text=text, voice=voice, model=model, speed=speed, fmt=fmt)
+                return _fake_audio_bytes()
+
+        builder = Audio.of("Hello legacy factory")
+        with patch.object(builder, "_resolve_provider", return_value=LegacyAudioFactory()):
+            audio = await builder.generate()
+
+        self.assertEqual(audio.data, _fake_audio_bytes())
+        self.assertEqual(
+            received,
+            {"text": "Hello legacy factory", "voice": None, "model": "tts-1", "speed": 1.0, "fmt": "mp3"},
+        )
+
     async def test_openai_single_speaker_forwards_instructions_when_set(self):
         from fastapi_startkit.ai.audio_factory import OpenAIAudioFactory
 

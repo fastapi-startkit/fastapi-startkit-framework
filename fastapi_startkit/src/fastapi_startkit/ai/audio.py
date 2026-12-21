@@ -168,15 +168,25 @@ class Audio:
         """Call the configured TTS provider and return an :class:`AudioResponse`."""
         lab_config = LabConfig.resolve(self._provider, ModelType.AUDIO)
         provider = self._resolve_provider(lab_config)
-        data = await provider.synthesize(
-            text=self._text,
-            voice=self._voice,
-            model=lab_config.get_model(self._model, ModelType.AUDIO),
-            speed=self._speed,
-            fmt=self._response_format,
-            language=self._language,
-            instructions=self._instructions,
-        )
+        model = lab_config.get_model(self._model, ModelType.AUDIO)
+        if self._language is None and self._instructions is None:
+            data = await provider.synthesize(
+                text=self._text,
+                voice=self._voice,
+                model=model,
+                speed=self._speed,
+                fmt=self._response_format,
+            )
+        else:
+            data = await provider.synthesize(
+                text=self._text,
+                voice=self._voice,
+                model=model,
+                speed=self._speed,
+                fmt=self._response_format,
+                language=self._language,
+                instructions=self._instructions,
+            )
         return AudioResponse(data=data, fmt=self._response_format)
 
     def _resolve_provider(self, lab_config: LabConfig | None = None) -> AudioFactory:
