@@ -68,6 +68,17 @@ class ModelType(StrEnum):
             ModelType.DECISIONS: "default_decisions",
         }[self]
 
+    @property
+    def default_for_key(self) -> str:
+        return {
+            ModelType.TEXT: "default_for_text",
+            ModelType.IMAGE: "default_for_image",
+            ModelType.AUDIO: "default_for_audio",
+            ModelType.TRANSCRIBE: "default_for_transcription",
+            ModelType.EMBEDDINGS: "default_for_embeddings",
+            ModelType.DECISIONS: "default_for_decisions",
+        }[self]
+
 
 class Lab(StrEnum):
     GOOGLE = "google"
@@ -167,7 +178,7 @@ class LabConfig:
     def resolve(cls, provider: str | None = None, model_type: ModelType = ModelType.TEXT) -> LabConfig:
         name = (
             provider
-            or Config.get(f"ai.default_for_{model_type.value}")
+            or Config.get(f"ai.{model_type.default_for_key}")
             or Config.get(f"ai.{model_type.key}")
             or Config.get("ai.default")
         )
@@ -203,9 +214,7 @@ class LabConfig:
         return key
 
     def get_model(self, model: str | None = None, model_type: ModelType = ModelType.TEXT) -> str:
-        return (
-            model or self.setting(f"models.default_for_{model_type.value}") or self.setting(f"models.{model_type.key}")
-        )
+        return model or self.setting(f"models.{model_type.default_for_key}") or self.setting(f"models.{model_type.key}")
 
     def get_provider_key(self) -> str:
         return self.driver.get_provider_key()

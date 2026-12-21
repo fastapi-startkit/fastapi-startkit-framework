@@ -76,3 +76,24 @@ class TestLab(unittest.TestCase):
             LabConfig.resolve("google", ModelType.AUDIO).get_model(model_type=ModelType.AUDIO),
             "gemini-3.8-live",
         )
+
+    def test_transcribe_uses_default_for_transcription(self):
+        from dataclasses import dataclass
+
+        from fastapi_startkit.ai import GoogleConfig
+        from fastapi_startkit.ai.lab import LabConfig
+
+        @dataclass
+        class CustomAIConfig(AIConfig):
+            default_for_transcription: str = "google"
+
+        app().make("config").set(
+            "ai",
+            CustomAIConfig(
+                providers={"google": GoogleConfig(models={"default_for_transcription": "gemini-2.5-flash"})}
+            ),
+        )
+
+        lab_config = LabConfig.resolve(model_type=ModelType.TRANSCRIBE)
+        self.assertEqual(lab_config, LabConfig("google", Lab.GOOGLE))
+        self.assertEqual(lab_config.get_model(model_type=ModelType.TRANSCRIBE), "gemini-2.5-flash")
