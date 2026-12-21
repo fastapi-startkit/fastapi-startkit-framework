@@ -62,3 +62,17 @@ class TestLab(unittest.TestCase):
         openrouter_config = Lab.OPENAI.config("openrouter", ModelType.AUDIO)
         self.assertEqual(openrouter_config, LabConfig("openrouter", Lab.OPENAI_COMPATIBLE))
         self.assertEqual(openrouter_config.get_model(model_type=ModelType.AUDIO), "openai/gpt-4o-mini-tts")
+
+    def test_get_model_prefers_default_for_audio(self):
+        from fastapi_startkit.ai import GoogleConfig
+        from fastapi_startkit.ai.lab import LabConfig
+
+        app().make("config").set(
+            "ai",
+            AIConfig(providers={"google": GoogleConfig(models={"default_for_audio": "gemini-3.8-live"})}),
+        )
+
+        self.assertEqual(
+            LabConfig.resolve("google", ModelType.AUDIO).get_model(model_type=ModelType.AUDIO),
+            "gemini-3.8-live",
+        )

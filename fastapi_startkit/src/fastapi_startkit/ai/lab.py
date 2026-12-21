@@ -203,7 +203,9 @@ class LabConfig:
         return key
 
     def get_model(self, model: str | None = None, model_type: ModelType = ModelType.TEXT) -> str:
-        return model or self.setting(f"models.{model_type.key}")
+        return (
+            model or self.setting(f"models.default_for_{model_type.value}") or self.setting(f"models.{model_type.key}")
+        )
 
     def get_provider_key(self) -> str:
         return self.driver.get_provider_key()
