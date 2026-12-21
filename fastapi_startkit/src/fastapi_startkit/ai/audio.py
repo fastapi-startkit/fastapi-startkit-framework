@@ -159,10 +159,14 @@ class Audio:
         self._speed = value
         return self
 
-    def format(self, fmt: str) -> "Audio":
-        """Set output format: ``mp3``, ``opus``, ``aac``, or ``flac``."""
-        self._response_format = fmt
+    def response_format(self, fmt: str) -> "Audio":
+        if not fmt or not fmt.strip():
+            raise ValueError("Audio response format must be a non-empty string.")
+        self._response_format = fmt.strip().lower()
         return self
+
+    def format(self, fmt: str) -> "Audio":
+        return self.response_format(fmt)
 
     async def generate(self) -> AudioResponse:
         """Call the configured TTS provider and return an :class:`AudioResponse`."""
@@ -243,9 +247,14 @@ class AudioConversation:
         self._speed = value
         return self
 
-    def format(self, fmt: str) -> AudioConversation:
-        self._response_format = fmt
+    def response_format(self, fmt: str) -> AudioConversation:
+        if not fmt or not fmt.strip():
+            raise ValueError("Audio response format must be a non-empty string.")
+        self._response_format = fmt.strip().lower()
         return self
+
+    def format(self, fmt: str) -> AudioConversation:
+        return self.response_format(fmt)
 
     async def generate(self) -> AudioResponse:
         if not self._lines:

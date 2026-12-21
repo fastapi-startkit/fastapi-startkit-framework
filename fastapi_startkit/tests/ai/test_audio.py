@@ -958,6 +958,95 @@ class TestAudioConversation(IsolatedAsyncioTestCase):
             {"text": "Hello legacy factory", "voice": None, "model": "tts-1", "speed": 1.0, "fmt": "mp3"},
         )
 
+    def test_response_format_validates_and_normalizes(self):
+        self.assertEqual(Audio.of("Hi").response_format(" PCM ")._response_format, "pcm")
+        self.assertEqual(Audio.conversation().response_format("WAV")._response_format, "wav")
+        with self.assertRaisesRegex(ValueError, "response format"):
+            Audio.of("Hi").response_format("  ")
+        with self.assertRaisesRegex(ValueError, "response format"):
+            Audio.conversation().response_format("")
+
+    async def test_google_returns_raw_pcm_when_response_format_is_pcm(self):
+        from fastapi_startkit.ai import ConversationLine
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        fake_pcm = b"\x01\x02\x03\x04" * 16
+        mock_part = MagicMock()
+        mock_part.inline_data.data = fake_pcm
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [mock_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        modules, _, _, _ = _mock_genai_aio(mock_response)
+        provider = GoogleAudioFactory(api_key="test-key")
+        with patch.dict("sys.modules", modules):
+            single = await provider.synthesize("Bonjour !", "Kore", "gemini-3.8-flash-tts", 1.0, "pcm")
+            conv = await provider.synthesize_conversation(
+                speakers={"alice": "Kore", "bob": "Puck"},
+                lines=[ConversationLine(speaker="alice", text="Bonjour !")],
+                model="gemini-3.8-flash-tts",
+                speed=1.0,
+                fmt="pcm",
+            )
+
+        self.assertEqual(single, fake_pcm)
+        self.assertEqual(conv, fake_pcm)
+        self.assertNotEqual(single[:4], b"RIFF")
+
+    async def test_google_unwraps_wav_for_pcm_and_avoids_double_wrapping_wav(self):
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory, _pcm_to_wav
+
+        fake_pcm = b"\x01\x02\x03\x04" * 16
+        wav_payload = _pcm_to_wav(fake_pcm)
+        mock_part = MagicMock()
+        mock_part.inline_data.data = wav_payload
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [mock_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        modules, _, _, _ = _mock_genai_aio(mock_response)
+        provider = GoogleAudioFactory(api_key="test-key")
+        with patch.dict("sys.modules", modules):
+            as_pcm = await provider.synthesize("Bonjour !", "Kore", "gemini-3.8-flash-tts", 1.0, "pcm")
+            as_wav = await provider.synthesize("Bonjour !", "Kore", "gemini-3.8-flash-tts", 1.0, "wav")
+
+        self.assertEqual(as_pcm, fake_pcm)
+        self.assertEqual(as_wav, wav_payload)
+
+    async def test_elevenlabs_maps_response_format_to_output_format(self):
+        from fastapi_startkit.ai.audio_factory import ElevenLabsAudioFactory
+
+        mock_client = MagicMock()
+        mock_client.text_to_speech.convert.return_value = iter([b"raw-pcm"])
+        mock_elevenlabs_mod = MagicMock()
+        mock_elevenlabs_mod.ElevenLabs.return_value = mock_client
+
+        with patch.dict("sys.modules", {"elevenlabs": MagicMock(), "elevenlabs.client": mock_elevenlabs_mod}):
+            result = await ElevenLabsAudioFactory(api_key="el-key").synthesize(
+                "Hello", "nova", "eleven_multilingual_v2", 1.0, "pcm"
+            )
+
+        self.assertEqual(result, b"raw-pcm")
+        self.assertEqual(mock_client.text_to_speech.convert.call_args.kwargs["output_format"], "pcm_24000")
+
+    async def test_response_format_pcm_uses_pcm_extension_on_store(self):
+        fake_provider = MagicMock()
+        fake_provider.synthesize = AsyncMock(return_value=b"\x01\x02" * 16)
+
+        builder = Audio.of("Bonjour !").response_format("pcm")
+        with patch.object(builder, "_resolve_provider", return_value=fake_provider):
+            audio = await builder.generate()
+
+        with patch("fastapi_startkit.ai.audio.Storage", None):
+            stored_path = await audio.store()
+
+        self.assertTrue(stored_path.endswith(".pcm"))
+        try:
+            with open(stored_path, "rb") as file:
+                self.assertEqual(file.read(), b"\x01\x02" * 16)
+        finally:
+            os.remove(stored_path)
+
     async def test_openai_single_speaker_forwards_instructions_when_set(self):
         from fastapi_startkit.ai.audio_factory import OpenAIAudioFactory
 

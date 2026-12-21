@@ -15,7 +15,9 @@ Supported providers
 from __future__ import annotations
 
 import asyncio
+import io
 import struct
+import wave
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -214,7 +216,7 @@ class GoogleAudioFactory(AudioFactory):
                 ),
             )
 
-        return self._extract_wav(response, model)
+        return self._extract_audio(response, model, fmt)
 
     @override
     async def synthesize_conversation(
@@ -277,20 +279,23 @@ class GoogleAudioFactory(AudioFactory):
                 ),
             )
 
-        return self._extract_wav(response, model)
+        return self._extract_audio(response, model, fmt)
 
     @staticmethod
-    def _extract_wav(response: object, model: str) -> bytes:
+    def _extract_audio(response: object, model: str, fmt: str) -> bytes:
         candidates = getattr(response, "candidates", None) or []
         content = candidates[0].content if candidates else None
         parts = content.parts if content and content.parts else []
-        pcm_data = next(
+        raw_data = next(
             (part.inline_data.data for part in parts if part.inline_data and part.inline_data.data),
             None,
         )
-        if not pcm_data:
+        if not raw_data:
             raise RuntimeError(f"Google TTS model {model!r} returned no audio data.")
-        return _pcm_to_wav(pcm_data)
+        is_wav = raw_data[:4] == b"RIFF" and raw_data[8:12] == b"WAVE"
+        if fmt.lower() == "pcm":
+            return _wav_to_pcm(raw_data) if is_wav else raw_data
+        return raw_data if is_wav else _pcm_to_wav(raw_data)
 
     @staticmethod
     def _uses_speech_metadata(model: str) -> bool:
@@ -376,6 +381,11 @@ class ElevenLabsAudioFactory(AudioFactory):
         "echo": "ErXwobaYiN019PkySvjV",
         "fable": "VR6AewLTigWG4xSOukaG",
     }
+    _OUTPUT_FORMAT_MAP: dict[str, str] = {
+        "mp3": "mp3_44100_128",
+        "pcm": "pcm_24000",
+        "opus": "opus_48000_128",
+    }
 
     def __init__(self, api_key: str | None = None):
         self._api_key = api_key
@@ -401,7 +411,7 @@ class ElevenLabsAudioFactory(AudioFactory):
             voice_id=voice_id,
             text=text,
             model_id=model,
-            output_format="mp3_44100_128",
+            output_format=self._OUTPUT_FORMAT_MAP.get(fmt.lower(), "mp3_44100_128"),
         )
         return b"".join(audio_chunks)
 
@@ -438,3 +448,8 @@ def _pcm_to_wav(
         data_size,
     )
     return header + pcm_data
+
+
+def _wav_to_pcm(wav_data: bytes) -> bytes:
+    with wave.open(io.BytesIO(wav_data), "rb") as wav_file:
+        return wav_file.readframes(wav_file.getnframes())
