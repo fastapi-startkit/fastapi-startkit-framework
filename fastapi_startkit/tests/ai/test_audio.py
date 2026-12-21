@@ -242,6 +242,54 @@ class TestGoogleAudioFactory(IsolatedAsyncioTestCase):
         assert result[:4] == b"RIFF"
         assert result[8:12] == b"WAVE"
 
+    async def test_synthesize_skips_non_audio_parts(self):
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        fake_pcm = b"\x00\x01" * 100
+        text_part = MagicMock(inline_data=None)
+        audio_part = MagicMock()
+        audio_part.inline_data.data = fake_pcm
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [text_part, audio_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        provider = GoogleAudioFactory(api_key="test-key")
+        with (
+            patch.dict(
+                "sys.modules",
+                {"google": MagicMock(), "google.genai": MagicMock(), "google.genai.types": MagicMock()},
+            ),
+            patch(
+                "fastapi_startkit.ai.audio_factory.asyncio.to_thread",
+                new=AsyncMock(return_value=mock_response),
+            ),
+        ):
+            result = await provider.synthesize("Hello world", None, "gemini-2.5-flash-preview-tts", 1.0, "mp3")
+
+        self.assertEqual(result[:4], b"RIFF")
+        self.assertEqual(result[8:12], b"WAVE")
+
+    async def test_synthesize_raises_when_no_audio_part_returned(self):
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [MagicMock(inline_data=None)]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        provider = GoogleAudioFactory(api_key="test-key")
+        with (
+            patch.dict(
+                "sys.modules",
+                {"google": MagicMock(), "google.genai": MagicMock(), "google.genai.types": MagicMock()},
+            ),
+            patch(
+                "fastapi_startkit.ai.audio_factory.asyncio.to_thread",
+                new=AsyncMock(return_value=mock_response),
+            ),
+            self.assertRaisesRegex(RuntimeError, "returned no audio data"),
+        ):
+            await provider.synthesize("Hello world", None, "gemini-2.5-flash-preview-tts", 1.0, "mp3")
+
     def test_voice_map_covers_openai_aliases(self):
         from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
 

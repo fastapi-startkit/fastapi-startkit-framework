@@ -164,7 +164,15 @@ class GoogleAudioFactory(AudioFactory):
             ),
         )
 
-        pcm_data = response.candidates[0].content.parts[0].inline_data.data
+        candidates = response.candidates or []
+        content = candidates[0].content if candidates else None
+        parts = content.parts if content and content.parts else []
+        pcm_data = next(
+            (part.inline_data.data for part in parts if part.inline_data and part.inline_data.data),
+            None,
+        )
+        if not pcm_data:
+            raise RuntimeError(f"Google TTS model {model!r} returned no audio data.")
         return _pcm_to_wav(pcm_data)
 
 
