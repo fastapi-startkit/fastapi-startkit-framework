@@ -2,8 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
+
+from dotty_dict import dotty
 
 from fastapi_startkit import Config
+from fastapi_startkit.support.dataclass import Dataclass
 
 from .audio_factory import (
     AudioFactory,
@@ -38,6 +42,13 @@ CHAT_OPTIONS: dict[str, dict[str, str]] = {
 KEYLESS_API_KEY = "not-needed"
 
 
+def _default_provider(name: str) -> dict[str, Any] | None:
+    from .config.default import AIConfig  # noqa: PLC0415
+
+    provider = AIConfig().providers.get(name)
+    return Dataclass.to_dict(provider) if provider is not None else None
+
+
 class ModelType(StrEnum):
     TEXT = "text"
     IMAGE = "image"
@@ -55,6 +66,17 @@ class ModelType(StrEnum):
             ModelType.TRANSCRIBE: "default_transcribe",
             ModelType.EMBEDDINGS: "default_embeddings",
             ModelType.DECISIONS: "default_decisions",
+        }[self]
+
+    @property
+    def default_for_key(self) -> str:
+        return {
+            ModelType.TEXT: "default_for_text",
+            ModelType.IMAGE: "default_for_image",
+            ModelType.AUDIO: "default_for_audio",
+            ModelType.TRANSCRIBE: "default_for_transcription",
+            ModelType.EMBEDDINGS: "default_for_embeddings",
+            ModelType.DECISIONS: "default_for_classification",
         }[self]
 
 
@@ -94,8 +116,10 @@ class Lab(StrEnum):
         api_key = lab_config.setting("key") or None
         base_url = lab_config.setting("url") or None
         match self:
-            case Lab.OPENAI | Lab.OPENAI_COMPATIBLE:
+            case Lab.OPENAI:
                 return OpenAIAudioFactory(api_key=api_key, base_url=base_url)
+            case Lab.OPENAI_COMPATIBLE:
+                return OpenAIAudioFactory(api_key=api_key, base_url=base_url, default_voice=None)
             case Lab.GOOGLE:
                 return GoogleAudioFactory(api_key=api_key)
             case Lab.ELEVENLABS:
@@ -154,13 +178,16 @@ class LabConfig:
     def resolve(cls, provider: str | None = None, model_type: ModelType = ModelType.TEXT) -> LabConfig:
         name = (
             provider
-            or Config.get(f"ai.default_for_{model_type.value}")
+            or Config.get(f"ai.{model_type.default_for_key}")
             or Config.get(f"ai.{model_type.key}")
             or Config.get("ai.default")
         )
         if name == "gemini" and Config.get("ai.providers.gemini") is None:
             name = "google"
-        driver = Config.get(f"ai.providers.{name}.driver") or name
+        driver = Config.get(f"ai.providers.{name}.driver")
+        if not driver and name and (default := _default_provider(name)):
+            driver = default.get("driver")
+        driver = driver or name
         if driver not in Lab:
             drivers = ", ".join(lab.value for lab in Lab)
             raise ValueError(f"AI provider {name!r} uses unknown driver {driver!r}. Use one of: {drivers}.")
@@ -170,8 +197,15 @@ class LabConfig:
     def value(self) -> str:
         return self.name
 
-    def setting(self, key: str):
-        return Config.get(f"ai.providers.{self.name}.{key}")
+    def setting(self, key: str) -> Any:
+        value = Config.get(f"ai.providers.{self.name}.{key}")
+        if (
+            value is None
+            and Config.get(f"ai.providers.{self.name}") is None
+            and (default := _default_provider(self.name))
+        ):
+            return dotty(default).get(key)
+        return value
 
     def get_api_key(self) -> str:
         key = self.setting("key")
@@ -180,7 +214,7 @@ class LabConfig:
         return key
 
     def get_model(self, model: str | None = None, model_type: ModelType = ModelType.TEXT) -> str:
-        return model or self.setting(f"models.{model_type.key}")
+        return model or self.setting(f"models.{model_type.default_for_key}") or self.setting(f"models.{model_type.key}")
 
     def get_provider_key(self) -> str:
         return self.driver.get_provider_key()

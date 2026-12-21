@@ -62,3 +62,59 @@ class TestLab(unittest.TestCase):
         openrouter_config = Lab.OPENAI.config("openrouter", ModelType.AUDIO)
         self.assertEqual(openrouter_config, LabConfig("openrouter", Lab.OPENAI_COMPATIBLE))
         self.assertEqual(openrouter_config.get_model(model_type=ModelType.AUDIO), "openai/gpt-4o-mini-tts")
+
+    def test_get_model_prefers_default_for_audio(self):
+        from fastapi_startkit.ai import GoogleConfig
+        from fastapi_startkit.ai.lab import LabConfig
+
+        app().make("config").set(
+            "ai",
+            AIConfig(providers={"google": GoogleConfig(models={"default_for_audio": "gemini-3.8-live"})}),
+        )
+
+        self.assertEqual(
+            LabConfig.resolve("google", ModelType.AUDIO).get_model(model_type=ModelType.AUDIO),
+            "gemini-3.8-live",
+        )
+
+    def test_transcribe_uses_default_for_transcription(self):
+        from dataclasses import dataclass
+
+        from fastapi_startkit.ai import GoogleConfig
+        from fastapi_startkit.ai.lab import LabConfig
+
+        @dataclass
+        class CustomAIConfig(AIConfig):
+            default_for_transcription: str = "google"
+
+        app().make("config").set(
+            "ai",
+            CustomAIConfig(
+                providers={"google": GoogleConfig(models={"default_for_transcription": "gemini-2.5-flash"})}
+            ),
+        )
+
+        lab_config = LabConfig.resolve(model_type=ModelType.TRANSCRIBE)
+        self.assertEqual(lab_config, LabConfig("google", Lab.GOOGLE))
+        self.assertEqual(lab_config.get_model(model_type=ModelType.TRANSCRIBE), "gemini-2.5-flash")
+
+    def test_classification_uses_default_for_classification(self):
+        from dataclasses import dataclass
+
+        from fastapi_startkit.ai import GoogleConfig
+        from fastapi_startkit.ai.lab import LabConfig
+
+        @dataclass
+        class CustomAIConfig(AIConfig):
+            default_for_classification: str = "google"
+
+        app().make("config").set(
+            "ai",
+            CustomAIConfig(
+                providers={"google": GoogleConfig(models={"default_for_classification": "gemini-decision-2"})}
+            ),
+        )
+
+        lab_config = LabConfig.resolve(model_type=ModelType.DECISIONS)
+        self.assertEqual(lab_config, LabConfig("google", Lab.GOOGLE))
+        self.assertEqual(lab_config.get_model(model_type=ModelType.DECISIONS), "gemini-decision-2")

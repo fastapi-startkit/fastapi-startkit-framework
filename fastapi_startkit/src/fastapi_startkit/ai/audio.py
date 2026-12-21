@@ -98,7 +98,7 @@ class Audio:
 
     def __init__(self, text: str):
         self._text = text
-        self._voice: str = self._DEFAULT_VOICE
+        self._voice: str | None = None
         self._model: str | None = None
         self._provider: str | None = None
         self._speed: float = 1.0
@@ -119,7 +119,7 @@ class Audio:
         self._voice = self._DEFAULT_MALE_VOICE
         return self
 
-    def voice(self, name: str) -> "Audio":
+    def voice(self, name: str | None) -> "Audio":
         """Set an explicit TTS voice name.
 
         OpenAI voices: ``alloy``, ``echo``, ``fable``, ``onyx``, ``nova``,

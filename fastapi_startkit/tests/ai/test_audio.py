@@ -32,8 +32,8 @@ class TestAudioBuilder(IsolatedAsyncioTestCase):
         assert isinstance(audio, Audio)
         assert audio._text == "Hello world"
 
-    def test_default_voice_is_alloy(self):
-        assert Audio.of("Hello")._voice == "alloy"
+    def test_default_voice_is_none(self):
+        self.assertIsNone(Audio.of("Hello")._voice)
 
     def test_female_sets_nova_voice(self):
         assert Audio.of("Hello").female()._voice == "nova"
@@ -241,6 +241,54 @@ class TestGoogleAudioFactory(IsolatedAsyncioTestCase):
 
         assert result[:4] == b"RIFF"
         assert result[8:12] == b"WAVE"
+
+    async def test_synthesize_skips_non_audio_parts(self):
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        fake_pcm = b"\x00\x01" * 100
+        text_part = MagicMock(inline_data=None)
+        audio_part = MagicMock()
+        audio_part.inline_data.data = fake_pcm
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [text_part, audio_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        provider = GoogleAudioFactory(api_key="test-key")
+        with (
+            patch.dict(
+                "sys.modules",
+                {"google": MagicMock(), "google.genai": MagicMock(), "google.genai.types": MagicMock()},
+            ),
+            patch(
+                "fastapi_startkit.ai.audio_factory.asyncio.to_thread",
+                new=AsyncMock(return_value=mock_response),
+            ),
+        ):
+            result = await provider.synthesize("Hello world", None, "gemini-2.5-flash-preview-tts", 1.0, "mp3")
+
+        self.assertEqual(result[:4], b"RIFF")
+        self.assertEqual(result[8:12], b"WAVE")
+
+    async def test_synthesize_raises_when_no_audio_part_returned(self):
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [MagicMock(inline_data=None)]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        provider = GoogleAudioFactory(api_key="test-key")
+        with (
+            patch.dict(
+                "sys.modules",
+                {"google": MagicMock(), "google.genai": MagicMock(), "google.genai.types": MagicMock()},
+            ),
+            patch(
+                "fastapi_startkit.ai.audio_factory.asyncio.to_thread",
+                new=AsyncMock(return_value=mock_response),
+            ),
+            self.assertRaisesRegex(RuntimeError, "returned no audio data"),
+        ):
+            await provider.synthesize("Hello world", None, "gemini-2.5-flash-preview-tts", 1.0, "mp3")
 
     def test_voice_map_covers_openai_aliases(self):
         from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
@@ -475,6 +523,7 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         mock_client = MagicMock()
         mock_client.audio.speech.create = AsyncMock(return_value=mock_speech_response)
         mock_openai_mod = MagicMock()
+        mock_openai_mod.omit = object()
         mock_openai_mod.AsyncOpenAI.return_value = mock_client
 
         with patch.dict("sys.modules", {"openai": mock_openai_mod}):
@@ -494,7 +543,7 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         )
         mock_client.audio.speech.create.assert_awaited_once_with(
             model="qwen/qwen-audio-3.1-tts-next",
-            voice="alloy",
+            voice=mock_openai_mod.omit,
             input="Chapter one. The storm had passed by morning.",
             speed=0.9,
             response_format="mp3",
@@ -654,6 +703,7 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
             mock_client = MagicMock()
             mock_client.audio.speech.create = AsyncMock(return_value=mock_speech_response)
             mock_openai_mod = MagicMock()
+            mock_openai_mod.omit = object()
             mock_openai_mod.AsyncOpenAI.return_value = mock_client
 
             with patch.dict("sys.modules", {"openai": mock_openai_mod}):
@@ -676,7 +726,51 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         )
         mock_client.audio.speech.create.assert_awaited_once_with(
             model="qwen/qwen-audio-3.1-tts-next",
-            voice="alloy",
+            voice=mock_openai_mod.omit,
+            input="Chapter one. The storm had passed by morning.",
+            speed=0.9,
+            response_format="mp3",
+        )
+
+    async def test_openrouter_works_when_app_ai_config_omits_openrouter_provider(self):
+        from fastapi_startkit.ai import AIConfig, GoogleConfig
+
+        self._config_store.set(
+            "ai",
+            AIConfig(
+                default="gemini",
+                default_audio="gemini",
+                providers={"google": GoogleConfig(key="g-key")},
+            ),
+        )
+        mock_speech_response = MagicMock()
+        mock_speech_response.read.return_value = _fake_audio_bytes()
+        mock_client = MagicMock()
+        mock_client.audio.speech.create = AsyncMock(return_value=mock_speech_response)
+        mock_openai_mod = MagicMock()
+        mock_openai_mod.omit = object()
+        mock_openai_mod.AsyncOpenAI.return_value = mock_client
+
+        with (
+            patch.dict(os.environ, {"OPENROUTER_API_KEY": "or-fallback-key"}),
+            patch.dict("sys.modules", {"openai": mock_openai_mod}),
+        ):
+            audio = await (
+                Audio.of("Chapter one. The storm had passed by morning.")
+                .provider("openrouter")
+                .model("qwen/qwen-audio-3.1-tts-next")
+                .speed(0.9)
+                .generate()
+            )
+
+        self.assertEqual(audio.data, _fake_audio_bytes())
+        mock_openai_mod.AsyncOpenAI.assert_called_once_with(
+            api_key="or-fallback-key",
+            base_url="https://openrouter.ai/api/v1",
+        )
+        mock_client.audio.speech.create.assert_awaited_once_with(
+            model="qwen/qwen-audio-3.1-tts-next",
+            voice=mock_openai_mod.omit,
             input="Chapter one. The storm had passed by morning.",
             speed=0.9,
             response_format="mp3",

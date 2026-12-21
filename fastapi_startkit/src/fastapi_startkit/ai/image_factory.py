@@ -136,7 +136,11 @@ class GoogleImageFactory(ImageFactory):
                 aspect_ratio=aspect_ratio,
             ),
         )
-        return response.generated_images[0].image.image_bytes
+        images = response.generated_images or []
+        image_bytes = images[0].image.image_bytes if images and images[0].image else None
+        if not image_bytes:
+            raise RuntimeError(f"Google image model {model!r} returned no image data.")
+        return image_bytes
 
     async def edit(self, prompt: str, image_bytes: bytes, size: str) -> bytes:
         """Image editing is not yet supported by :class:`GoogleImageFactory`.
