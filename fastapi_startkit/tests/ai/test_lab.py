@@ -97,3 +97,24 @@ class TestLab(unittest.TestCase):
         lab_config = LabConfig.resolve(model_type=ModelType.TRANSCRIBE)
         self.assertEqual(lab_config, LabConfig("google", Lab.GOOGLE))
         self.assertEqual(lab_config.get_model(model_type=ModelType.TRANSCRIBE), "gemini-2.5-flash")
+
+    def test_classification_uses_default_for_classification(self):
+        from dataclasses import dataclass
+
+        from fastapi_startkit.ai import GoogleConfig
+        from fastapi_startkit.ai.lab import LabConfig
+
+        @dataclass
+        class CustomAIConfig(AIConfig):
+            default_for_classification: str = "google"
+
+        app().make("config").set(
+            "ai",
+            CustomAIConfig(
+                providers={"google": GoogleConfig(models={"default_for_classification": "gemini-decision-2"})}
+            ),
+        )
+
+        lab_config = LabConfig.resolve(model_type=ModelType.DECISIONS)
+        self.assertEqual(lab_config, LabConfig("google", Lab.GOOGLE))
+        self.assertEqual(lab_config.get_model(model_type=ModelType.DECISIONS), "gemini-decision-2")

@@ -76,7 +76,7 @@ class ModelType(StrEnum):
             ModelType.AUDIO: "default_for_audio",
             ModelType.TRANSCRIBE: "default_for_transcription",
             ModelType.EMBEDDINGS: "default_for_embeddings",
-            ModelType.DECISIONS: "default_for_decisions",
+            ModelType.DECISIONS: "default_for_classification",
         }[self]
 
 
