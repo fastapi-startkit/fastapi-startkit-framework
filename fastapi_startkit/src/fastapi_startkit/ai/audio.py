@@ -230,11 +230,13 @@ class Audio:
 
     def _provider_config(self, ai_config: Any, provider_name: str) -> tuple[Any, BaseConfig | None]:
         providers = _get(ai_config, "providers")
-        canonical = _PROVIDER_ALIASES.get(provider_name, provider_name)
         configured = _get(providers, provider_name)
-        if configured is None and canonical != provider_name:
-            configured = _get(providers, canonical)
-        default_cls = _PROVIDER_DEFAULTS.get(canonical)
+        lookup_name = provider_name
+        if configured is None:
+            lookup_name = _PROVIDER_ALIASES.get(provider_name, provider_name)
+            if lookup_name != provider_name:
+                configured = _get(providers, lookup_name)
+        default_cls = _PROVIDER_DEFAULTS.get(lookup_name)
         return configured, default_cls() if default_cls is not None else None
 
     def _resolve_model(self, ai_config: Any = None, provider_name: str | None = None) -> str:

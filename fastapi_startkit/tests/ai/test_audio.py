@@ -57,7 +57,7 @@ class TestAudioBuilder(IsolatedAsyncioTestCase):
         assert Audio.of("Hello").format("opus")._response_format == "opus"
 
     def test_provider_override(self):
-        assert Audio.of("Hello").provider("openrouter")._provider == "openrouter"
+        self.assertEqual(Audio.of("Hello").provider("openrouter")._provider, "openrouter")
 
     def test_chainable_methods_return_self(self):
         audio = Audio.of("Hello")
@@ -65,7 +65,7 @@ class TestAudioBuilder(IsolatedAsyncioTestCase):
         assert audio.male() is audio
         assert audio.voice("alloy") is audio
         assert audio.model("tts-1") is audio
-        assert audio.provider("openrouter") is audio
+        self.assertIs(audio.provider("openrouter"), audio)
         assert audio.speed(1.0) is audio
         assert audio.format("mp3") is audio
 
@@ -628,3 +628,23 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         self.assertIsInstance(provider, GoogleAudioFactory)
         self.assertEqual(provider._api_key, "gem-standalone-key")
         self.assertEqual(audio._resolve_model(), "gemini-2.5-flash-preview-tts")
+
+    def test_explicit_gemini_custom_driver_does_not_inherit_google_defaults(self):
+        from fastapi_startkit.ai import AIConfig, OpenAICompatibleConfig
+        from fastapi_startkit.ai.audio_factory import OpenAIAudioFactory
+
+        ai_config = AIConfig(
+            providers={
+                "gemini": OpenAICompatibleConfig(key="", url="https://proxy.example/v1"),
+            }
+        )
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "leaked-env-key"}):
+            audio = Audio.of("Hello", config=ai_config).provider("gemini")
+            provider = audio._resolve_provider()
+            model = audio._resolve_model()
+
+        self.assertIsInstance(provider, OpenAIAudioFactory)
+        self.assertIsNone(provider._api_key)
+        self.assertEqual(provider._base_url, "https://proxy.example/v1")
+        self.assertEqual(model, "tts-1")
