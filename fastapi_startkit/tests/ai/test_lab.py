@@ -108,10 +108,3 @@ class TestLab(unittest.TestCase):
     def test_get_config_unknown_provider_raises_value_error(self):
         with self.assertRaisesRegex(ValueError, "unknown driver"):
             Lab.get_config(provider="unknown", type=ModelType.AUDIO)
-
-    def test_get_config_raises_when_no_provider_is_configured(self):
-        with self.assertRaisesRegex(ValueError, "No AI provider configured for 'audio'"):
-            Lab.get_config(
-                type=ModelType.AUDIO,
-                config=AIConfig(default="", default_audio=""),
-            )

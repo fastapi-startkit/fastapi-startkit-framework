@@ -1,3 +1,8 @@
+from .agent import Agent
+from .pipeline import Middleware
+from .audio import Audio, AudioResponse
+from .audio_factory import AudioFactory
+from .classification import Classification
 from .config.config import (
     AnthropicConfig,
     BedrockConfig,
@@ -11,11 +16,6 @@ from .config.config import (
 )
 from .config.ai import AIConfig as AISettings
 from .config.default import AIConfig
-from .agent import Agent
-from .pipeline import Middleware
-from .audio import Audio, AudioResponse
-from .audio_factory import AudioFactory
-from .classification import Classification
 from .decorators import max_steps, max_tokens, model, provider, timeout, top_p
 from .document import Document
 from .embeddings import Embeddings, EmbeddingsFake, EmbeddingsPrompt, EmbeddingsResponse

@@ -19,7 +19,6 @@ from .config.config import (
     OpenAIConfig,
     OpenRouterConfig,
 )
-from .config.default import AIConfig as DefaultAIConfig
 
 CLIENT_OPTIONS: dict[str, dict[str, str]] = {
     "bedrock": {
@@ -88,6 +87,16 @@ class ModelType(StrEnum):
         }[self]
 
 
+_DEFAULT_PROVIDERS: dict[ModelType, str] = {
+    ModelType.TEXT: "google",
+    ModelType.IMAGE: "openai",
+    ModelType.AUDIO: "openai",
+    ModelType.TRANSCRIBE: "openai",
+    ModelType.EMBEDDINGS: "openai",
+    ModelType.DECISIONS: "google",
+}
+
+
 def _read_attr(source: object, key: str) -> Any:
     if isinstance(source, (Mapping, Dotty)):
         return source.get(key)
@@ -101,12 +110,11 @@ def _read_str(source: object, key: str) -> str | None:
 
 def _load_ai_config(config: Any) -> Any:
     if config is not _UNSET:
-        return config if config is not None else DefaultAIConfig()
+        return config
     try:
-        loaded = Config.get("ai")
+        return Config.get("ai")
     except Exception:
-        loaded = None
-    return loaded if loaded is not None else DefaultAIConfig()
+        return None
 
 
 def _resolve_provider_name(ai_config: Any, provider: str | None, model_type: ModelType) -> str:
@@ -115,7 +123,7 @@ def _resolve_provider_name(ai_config: Any, provider: str | None, model_type: Mod
     for attr in (f"default_for_{model_type.value}", model_type.key, "default"):
         if name := _read_str(ai_config, attr):
             return name
-    raise ValueError(f"No AI provider configured for {model_type.value!r}.")
+    return _DEFAULT_PROVIDERS[model_type]
 
 
 class Lab(StrEnum):
