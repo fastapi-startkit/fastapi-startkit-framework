@@ -74,6 +74,12 @@ class TestAudioBuilder(IsolatedAsyncioTestCase):
 
 
 class TestAudioGeneration(IsolatedAsyncioTestCase):
+    def setUp(self):
+        from fastapi_startkit.ai import AIConfig
+        from fastapi_startkit.application import app
+
+        app().make("config").set("ai", AIConfig())
+
     async def test_generate_calls_provider_and_returns_response(self):
         provider = _mock_provider()
 
@@ -422,7 +428,7 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         self.assertEqual(provider._api_key, "or-default-key")
         self.assertEqual(provider._base_url, "https://openrouter.ai/api/v1")
 
-    def test_resolve_model_precedence(self):
+    async def test_generate_model_precedence(self):
         from fastapi_startkit.ai import AIConfig, OpenRouterConfig
 
         self._config_store.set(
@@ -438,15 +444,16 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
             ),
         )
 
-        self.assertEqual(
-            Audio.of("Hi").provider("openrouter").model("qwen/qwen-audio-3.1-tts-next")._resolve_model(),
-            "qwen/qwen-audio-3.1-tts-next",
-        )
-        self.assertEqual(
-            Audio.of("Hi").provider("openrouter")._resolve_model(),
-            "openrouter/custom-tts",
-        )
-        self.assertEqual(Audio.of("Hi").provider("openai")._resolve_model(), "tts-1")
+        provider = _mock_provider()
+        with patch.object(Audio, "_resolve_provider", return_value=provider):
+            await Audio.of("Hi").provider("openrouter").model("qwen/qwen-audio-3.1-tts-next").generate()
+            self.assertEqual(provider.synthesize.call_args[1]["model"], "qwen/qwen-audio-3.1-tts-next")
+
+            await Audio.of("Hi").provider("openrouter").generate()
+            self.assertEqual(provider.synthesize.call_args[1]["model"], "openrouter/custom-tts")
+
+            await Audio.of("Hi").provider("openai").generate()
+            self.assertEqual(provider.synthesize.call_args[1]["model"], "tts-1")
 
     async def test_generate_with_openrouter_and_explicit_model_and_speed(self):
         from fastapi_startkit.ai import AIConfig, OpenRouterConfig
@@ -558,7 +565,7 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         self.assertEqual(custom_provider._api_key, "tts-key")
         self.assertEqual(custom_provider._base_url, "https://tts.example/v1")
 
-    def test_gemini_alias_resolves_to_google_factory_and_model(self):
+    async def test_gemini_alias_resolves_to_google_factory_and_model(self):
         from dataclasses import dataclass
 
         from fastapi_startkit.ai import AIConfig, GoogleConfig
@@ -575,10 +582,14 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         provider = audio._resolve_provider()
         self.assertIsInstance(provider, GoogleAudioFactory)
         self.assertEqual(provider._api_key, "g-env-key")
-        self.assertEqual(audio._resolve_model(), "gemini-2.5-flash-preview-tts")
         self.assertEqual(GoogleConfig().models["default_audio"], "gemini-2.5-flash-preview-tts")
 
-    def test_explicit_gemini_custom_driver_does_not_inherit_google_defaults(self):
+        mock_provider = _mock_provider()
+        with patch.object(Audio, "_resolve_provider", return_value=mock_provider):
+            await audio.generate()
+        self.assertEqual(mock_provider.synthesize.call_args[1]["model"], "gemini-2.5-flash-preview-tts")
+
+    async def test_explicit_gemini_custom_driver_does_not_inherit_google_defaults(self):
         from fastapi_startkit.ai import AIConfig, OpenAICompatibleConfig
         from fastapi_startkit.ai.audio_factory import OpenAIAudioFactory
 
@@ -591,15 +602,17 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
             ),
         )
 
+        mock_provider = _mock_provider()
         with patch.dict(os.environ, {"GEMINI_API_KEY": "leaked-env-key"}):
             audio = Audio.of("Hello").provider("gemini")
             provider = audio._resolve_provider()
-            model = audio._resolve_model()
+            with patch.object(Audio, "_resolve_provider", return_value=mock_provider):
+                await audio.generate()
 
         self.assertIsInstance(provider, OpenAIAudioFactory)
         self.assertIsNone(provider._api_key)
         self.assertEqual(provider._base_url, "https://proxy.example/v1")
-        self.assertEqual(model, "tts-1")
+        self.assertEqual(mock_provider.synthesize.call_args[1]["model"], "tts-1")
 
     async def test_booted_application_openrouter_generate_and_store(self):
         from dataclasses import dataclass
@@ -634,7 +647,6 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
             default_provider = default_audio._resolve_provider()
             self.assertIsInstance(default_provider, GoogleAudioFactory)
             self.assertEqual(default_provider._api_key, "gem-booted-key")
-            self.assertEqual(default_audio._resolve_model(), "gemini-2.5-flash-preview-tts")
 
             mock_speech_response = MagicMock()
             mock_speech_response.read.return_value = _fake_audio_bytes()

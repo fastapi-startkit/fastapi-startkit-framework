@@ -6,7 +6,7 @@ import asyncio
 import uuid
 
 from .audio_factory import AudioFactory
-from .lab import Lab, LabConfig, ModelType
+from .lab import LabConfig, ModelType
 
 try:
     from fastapi_startkit.storage.storage import Storage
@@ -152,23 +152,16 @@ class Audio:
 
     async def generate(self) -> AudioResponse:
         """Call the configured TTS provider and return an :class:`AudioResponse`."""
-        provider = self._resolve_provider()
+        lab_config = LabConfig.resolve(self._provider, ModelType.AUDIO)
+        provider = self._resolve_provider(lab_config)
         data = await provider.synthesize(
             text=self._text,
             voice=self._voice,
-            model=self._resolve_model(),
+            model=lab_config.get_model(self._model, ModelType.AUDIO) or "tts-1",
             speed=self._speed,
             fmt=self._response_format,
         )
         return AudioResponse(data=data, fmt=self._response_format)
 
-    def _resolve_model(self) -> str:
-        if self._model:
-            return self._model
-        try:
-            return LabConfig.resolve(self._provider, ModelType.AUDIO).get_model(model_type=ModelType.AUDIO) or "tts-1"
-        except ValueError:
-            return "tts-1"
-
-    def _resolve_provider(self) -> AudioFactory:
-        return Lab.get_audio_factory(self._provider)
+    def _resolve_provider(self, lab_config: LabConfig | None = None) -> AudioFactory:
+        return (lab_config or LabConfig.resolve(self._provider, ModelType.AUDIO)).get_audio_factory()
