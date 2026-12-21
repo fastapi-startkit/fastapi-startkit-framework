@@ -144,7 +144,10 @@ class GoogleAudioFactory(AudioFactory):
         from google import genai  # noqa: PLC0415  # pyright: ignore[reportAttributeAccessIssue]
         from google.genai import types  # noqa: PLC0415  # pyright: ignore[reportMissingImports]
 
-        client = genai.Client(api_key=self._api_key)
+        client = genai.Client(
+            api_key=self._api_key,
+            http_options=types.HttpOptions(api_version="v1beta"),
+        )
         selected_voice = voice or "alloy"
         google_voice = self._VOICE_MAP.get(selected_voice, selected_voice)
 
