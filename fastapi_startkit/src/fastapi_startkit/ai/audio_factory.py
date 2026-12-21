@@ -17,6 +17,17 @@ from __future__ import annotations
 import asyncio
 import struct
 from abc import ABC, abstractmethod
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import override
+
+
+@dataclass(frozen=True)
+class ConversationLine:
+    speaker: str
+    text: str
+    style: str | None = None
+
 
 # Provider SDKs are optional extras imported lazily per backend, so they are
 # absent from the type-check environment; the pyright ignores below cover only that.
@@ -35,6 +46,18 @@ class AudioFactory(ABC):
         fmt: str,
     ) -> bytes:
         """Convert *text* to speech and return raw audio bytes."""
+
+    async def synthesize_conversation(
+        self,
+        speakers: Mapping[str, str],
+        lines: Sequence[ConversationLine],
+        model: str,
+        speed: float,
+        fmt: str,
+        language: str | None = None,
+        instructions: str | None = None,
+    ) -> bytes:
+        raise NotImplementedError(f"{type(self).__name__} does not support multi-speaker audio conversations.")
 
 
 class OpenAIAudioFactory(AudioFactory):
@@ -177,6 +200,120 @@ class GoogleAudioFactory(AudioFactory):
         if not pcm_data:
             raise RuntimeError(f"Google TTS model {model!r} returned no audio data.")
         return _pcm_to_wav(pcm_data)
+
+    @override
+    async def synthesize_conversation(
+        self,
+        speakers: Mapping[str, str],
+        lines: Sequence[ConversationLine],
+        model: str,
+        speed: float,
+        fmt: str,
+        language: str | None = None,
+        instructions: str | None = None,
+    ) -> bytes:
+        from google import genai  # noqa: PLC0415  # pyright: ignore[reportAttributeAccessIssue]
+        from google.genai import types  # noqa: PLC0415  # pyright: ignore[reportMissingImports]
+
+        client = genai.Client(
+            api_key=self._api_key,
+            http_options=types.HttpOptions(api_version="v1beta"),
+        )
+
+        speech_kwargs: dict[str, object] = {}
+        if language:
+            speech_kwargs["language_code"] = language
+
+        if len(speakers) == 1:
+            sole_voice = next(iter(speakers.values()))
+            google_voice = self._VOICE_MAP.get(sole_voice, sole_voice)
+            speech_kwargs["voice_config"] = types.VoiceConfig(
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=google_voice)
+            )
+        else:
+            speaker_voice_configs = [
+                types.SpeakerVoiceConfig(
+                    speaker=name,
+                    voice_config=types.VoiceConfig(
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                            voice_name=self._VOICE_MAP.get(voice, voice),
+                        )
+                    ),
+                )
+                for name, voice in speakers.items()
+            ]
+            speech_kwargs["multi_speaker_voice_config"] = types.MultiSpeakerVoiceConfig(
+                speaker_voice_configs=speaker_voice_configs
+            )
+
+        contents = (
+            self._build_speech_metadata_contents(types, lines, instructions)
+            if self._uses_speech_metadata(model)
+            else self._build_transcript_prompt(lines, instructions)
+        )
+
+        response = await asyncio.to_thread(
+            client.models.generate_content,
+            model=model,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                response_modalities=["AUDIO"],
+                speech_config=types.SpeechConfig(**speech_kwargs),
+            ),
+        )
+
+        candidates = response.candidates or []
+        content = candidates[0].content if candidates else None
+        parts = content.parts if content and content.parts else []
+        pcm_data = next(
+            (part.inline_data.data for part in parts if part.inline_data and part.inline_data.data),
+            None,
+        )
+        if not pcm_data:
+            raise RuntimeError(f"Google TTS model {model!r} returned no audio data.")
+        return _pcm_to_wav(pcm_data)
+
+    @staticmethod
+    def _uses_speech_metadata(model: str) -> bool:
+        return not model.startswith("gemini-2.")
+
+    @staticmethod
+    def _build_speech_metadata_contents(
+        types: object,
+        lines: Sequence[ConversationLine],
+        instructions: str | None,
+    ) -> list[object]:
+        parts = []
+        for line in lines:
+            style = GoogleAudioFactory._combine_style(instructions, line.style)
+            metadata_kwargs: dict[str, str] = {"speaker": line.speaker}
+            if style:
+                metadata_kwargs["style"] = style
+            parts.append(
+                types.Part(  # type: ignore[attr-defined]
+                    text=line.text,
+                    speech_metadata=types.SpeechMetadata(**metadata_kwargs),  # type: ignore[attr-defined]
+                )
+            )
+        return [types.Content(role="user", parts=parts)]  # type: ignore[attr-defined]
+
+    @staticmethod
+    def _combine_style(instructions: str | None, style: str | None) -> str | None:
+        if instructions and style:
+            return f"{instructions} Tone: {style}"
+        return instructions or style
+
+    @staticmethod
+    def _build_transcript_prompt(
+        lines: Sequence[ConversationLine],
+        instructions: str | None,
+    ) -> str:
+        script_lines = [
+            f"{line.speaker} ({line.style}): {line.text}" if line.style else f"{line.speaker}: {line.text}"
+            for line in lines
+        ]
+        script = "\n".join(script_lines)
+        return f"{instructions}\n\n{script}" if instructions else script
 
 
 class ElevenLabsAudioFactory(AudioFactory):
