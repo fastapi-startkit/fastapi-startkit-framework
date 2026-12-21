@@ -32,8 +32,8 @@ class TestAudioBuilder(IsolatedAsyncioTestCase):
         assert isinstance(audio, Audio)
         assert audio._text == "Hello world"
 
-    def test_default_voice_is_alloy(self):
-        assert Audio.of("Hello")._voice == "alloy"
+    def test_default_voice_is_none(self):
+        self.assertIsNone(Audio.of("Hello")._voice)
 
     def test_female_sets_nova_voice(self):
         assert Audio.of("Hello").female()._voice == "nova"
@@ -475,6 +475,7 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         mock_client = MagicMock()
         mock_client.audio.speech.create = AsyncMock(return_value=mock_speech_response)
         mock_openai_mod = MagicMock()
+        mock_openai_mod.omit = object()
         mock_openai_mod.AsyncOpenAI.return_value = mock_client
 
         with patch.dict("sys.modules", {"openai": mock_openai_mod}):
@@ -494,7 +495,7 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         )
         mock_client.audio.speech.create.assert_awaited_once_with(
             model="qwen/qwen-audio-3.1-tts-next",
-            voice="alloy",
+            voice=mock_openai_mod.omit,
             input="Chapter one. The storm had passed by morning.",
             speed=0.9,
             response_format="mp3",
@@ -654,6 +655,7 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
             mock_client = MagicMock()
             mock_client.audio.speech.create = AsyncMock(return_value=mock_speech_response)
             mock_openai_mod = MagicMock()
+            mock_openai_mod.omit = object()
             mock_openai_mod.AsyncOpenAI.return_value = mock_client
 
             with patch.dict("sys.modules", {"openai": mock_openai_mod}):
@@ -676,7 +678,7 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         )
         mock_client.audio.speech.create.assert_awaited_once_with(
             model="qwen/qwen-audio-3.1-tts-next",
-            voice="alloy",
+            voice=mock_openai_mod.omit,
             input="Chapter one. The storm had passed by morning.",
             speed=0.9,
             response_format="mp3",
@@ -698,6 +700,7 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         mock_client = MagicMock()
         mock_client.audio.speech.create = AsyncMock(return_value=mock_speech_response)
         mock_openai_mod = MagicMock()
+        mock_openai_mod.omit = object()
         mock_openai_mod.AsyncOpenAI.return_value = mock_client
 
         with (
@@ -719,7 +722,7 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         )
         mock_client.audio.speech.create.assert_awaited_once_with(
             model="qwen/qwen-audio-3.1-tts-next",
-            voice="alloy",
+            voice=mock_openai_mod.omit,
             input="Chapter one. The storm had passed by morning.",
             speed=0.9,
             response_format="mp3",

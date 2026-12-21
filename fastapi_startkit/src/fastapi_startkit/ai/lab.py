@@ -105,8 +105,10 @@ class Lab(StrEnum):
         api_key = lab_config.setting("key") or None
         base_url = lab_config.setting("url") or None
         match self:
-            case Lab.OPENAI | Lab.OPENAI_COMPATIBLE:
+            case Lab.OPENAI:
                 return OpenAIAudioFactory(api_key=api_key, base_url=base_url)
+            case Lab.OPENAI_COMPATIBLE:
+                return OpenAIAudioFactory(api_key=api_key, base_url=base_url, default_voice=None)
             case Lab.GOOGLE:
                 return GoogleAudioFactory(api_key=api_key)
             case Lab.ELEVENLABS:

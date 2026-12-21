@@ -29,7 +29,7 @@ class AudioFactory(ABC):
     async def synthesize(
         self,
         text: str,
-        voice: str,
+        voice: str | None,
         model: str,
         speed: float,
         fmt: str,
@@ -44,24 +44,36 @@ class OpenAIAudioFactory(AudioFactory):
     ``shimmer``.  Supported formats: ``mp3``, ``opus``, ``aac``, ``flac``.
     """
 
-    def __init__(self, api_key: str | None = None, base_url: str | None = None):
+    def __init__(
+        self,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        default_voice: str | None = "alloy",
+    ):
         self._api_key = api_key
         self._base_url = base_url
+        self._default_voice = default_voice
 
     async def synthesize(
         self,
         text: str,
-        voice: str,
+        voice: str | None,
         model: str,
         speed: float,
         fmt: str,
     ) -> bytes:
-        from openai import AsyncOpenAI  # noqa: PLC0415  # pyright: ignore[reportMissingImports]
+        import openai  # noqa: PLC0415  # type: ignore[import-not-found]
 
-        client = AsyncOpenAI(api_key=self._api_key, base_url=self._base_url)
+        client = openai.AsyncOpenAI(api_key=self._api_key, base_url=self._base_url)
+        selected_voice = voice if voice is not None else self._default_voice
+        voice_param = (
+            selected_voice
+            if selected_voice is not None
+            else getattr(openai, "omit", getattr(openai, "NOT_GIVEN", None))
+        )
         response = await client.audio.speech.create(
             model=model,
-            voice=voice,
+            voice=voice_param,
             input=text,
             speed=speed,
             response_format=fmt,
@@ -118,7 +130,7 @@ class GoogleAudioFactory(AudioFactory):
     async def synthesize(
         self,
         text: str,
-        voice: str,
+        voice: str | None,
         model: str,
         speed: float,
         fmt: str,
@@ -133,7 +145,8 @@ class GoogleAudioFactory(AudioFactory):
         from google.genai import types  # noqa: PLC0415  # pyright: ignore[reportMissingImports]
 
         client = genai.Client(api_key=self._api_key)
-        google_voice = self._VOICE_MAP.get(voice, voice)
+        selected_voice = voice or "alloy"
+        google_voice = self._VOICE_MAP.get(selected_voice, selected_voice)
 
         response = await asyncio.to_thread(
             client.models.generate_content,
@@ -203,14 +216,15 @@ class ElevenLabsAudioFactory(AudioFactory):
     async def synthesize(
         self,
         text: str,
-        voice: str,
+        voice: str | None,
         model: str,
         speed: float,
         fmt: str,
     ) -> bytes:
         from elevenlabs.client import ElevenLabs  # noqa: PLC0415  # pyright: ignore[reportMissingImports]
 
-        voice_id = self._VOICE_MAP.get(voice, voice)
+        selected_voice = voice or "alloy"
+        voice_id = self._VOICE_MAP.get(selected_voice, selected_voice)
         client = ElevenLabs(api_key=self._api_key)
 
         audio_chunks = await asyncio.to_thread(
