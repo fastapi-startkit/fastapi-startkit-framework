@@ -290,6 +290,38 @@ class TestGoogleAudioFactory(IsolatedAsyncioTestCase):
         ):
             await provider.synthesize("Hello world", None, "gemini-2.5-flash-preview-tts", 1.0, "mp3")
 
+    async def test_synthesize_uses_v1beta_api_version(self):
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        mock_part = MagicMock()
+        mock_part.inline_data.data = b"\x00\x01" * 16
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [mock_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        mock_types = MagicMock()
+        mock_genai = MagicMock(types=mock_types)
+        mock_google = MagicMock(genai=mock_genai)
+
+        provider = GoogleAudioFactory(api_key="test-key")
+        with (
+            patch.dict(
+                "sys.modules",
+                {"google": mock_google, "google.genai": mock_genai, "google.genai.types": mock_types},
+            ),
+            patch(
+                "fastapi_startkit.ai.audio_factory.asyncio.to_thread",
+                new=AsyncMock(return_value=mock_response),
+            ),
+        ):
+            await provider.synthesize("Hello world", "nova", "gemini-2.5-flash-preview-tts", 1.0, "mp3")
+
+        mock_types.HttpOptions.assert_called_once_with(api_version="v1beta")
+        mock_genai.Client.assert_called_once_with(
+            api_key="test-key",
+            http_options=mock_types.HttpOptions.return_value,
+        )
+
     def test_voice_map_covers_openai_aliases(self):
         from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
 

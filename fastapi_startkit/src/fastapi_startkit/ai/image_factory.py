@@ -127,17 +127,35 @@ class GoogleImageFactory(ImageFactory):
         client = genai.Client(api_key=self._api_key)
         aspect_ratio = self._ASPECT_MAP.get(size, "1:1")
 
-        response = await asyncio.to_thread(
-            client.models.generate_images,
-            model=model,
-            prompt=prompt,
-            config=types.GenerateImagesConfig(
-                number_of_images=1,
-                aspect_ratio=aspect_ratio,
-            ),
-        )
-        images = response.generated_images or []
-        image_bytes = images[0].image.image_bytes if images and images[0].image else None
+        if model.startswith("imagen"):
+            response = await asyncio.to_thread(
+                client.models.generate_images,
+                model=model,
+                prompt=prompt,
+                config=types.GenerateImagesConfig(
+                    number_of_images=1,
+                    aspect_ratio=aspect_ratio,
+                ),
+            )
+            images = response.generated_images or []
+            image_bytes = images[0].image.image_bytes if images and images[0].image else None
+        else:
+            response = await asyncio.to_thread(
+                client.models.generate_content,
+                model=model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_modalities=["IMAGE"],
+                    image_config=types.ImageConfig(aspect_ratio=aspect_ratio),
+                ),
+            )
+            candidates = response.candidates or []
+            content = candidates[0].content if candidates else None
+            parts = content.parts if content and content.parts else []
+            image_bytes = next(
+                (part.inline_data.data for part in parts if part.inline_data and part.inline_data.data),
+                None,
+            )
         if not image_bytes:
             raise RuntimeError(f"Google image model {model!r} returned no image data.")
         return image_bytes

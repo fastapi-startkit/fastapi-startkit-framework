@@ -52,7 +52,7 @@ class GoogleConfig(Config):
     models: dict[str, str] = field(
         default_factory=lambda: {
             "default": "gemini-2.5-flash-lite",
-            "default_image": "imagen-3.0-generate-002",
+            "default_image": "gemini-2.5-flash-image",
             "default_audio": "gemini-2.5-flash-preview-tts",
             "default_embeddings": "gemini-embedding-001",
             "default_decisions": "gemini-decision-1",
