@@ -223,7 +223,7 @@ class Image:
         default_model = self._configured_default_image_model(ai_config, provider_name)
         if default_model:
             return default_model
-        from .config.ai import AIConfig  # noqa: PLC0415
+        from .config.default import AIConfig  # noqa: PLC0415
 
         fallback_model = self._configured_default_image_model(AIConfig(), provider_name)
         if fallback_model:
