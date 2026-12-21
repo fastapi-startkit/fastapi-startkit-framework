@@ -429,13 +429,14 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         self.assertEqual(provider._base_url, "https://openrouter.ai/api/v1")
 
     async def test_generate_model_precedence(self):
-        from fastapi_startkit.ai import AIConfig, OpenRouterConfig
+        from fastapi_startkit.ai import AIConfig, OpenAIConfig, OpenRouterConfig
 
         self._config_store.set(
             "ai",
             AIConfig(
                 default_audio="openai",
                 providers={
+                    "openai": OpenAIConfig(),
                     "openrouter": OpenRouterConfig(
                         key="or-key",
                         models={"default_audio": "openrouter/custom-tts"},
@@ -612,7 +613,7 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
         self.assertIsInstance(provider, OpenAIAudioFactory)
         self.assertIsNone(provider._api_key)
         self.assertEqual(provider._base_url, "https://proxy.example/v1")
-        self.assertEqual(mock_provider.synthesize.call_args[1]["model"], "tts-1")
+        self.assertIsNone(mock_provider.synthesize.call_args[1]["model"])
 
     async def test_booted_application_openrouter_generate_and_store(self):
         from dataclasses import dataclass

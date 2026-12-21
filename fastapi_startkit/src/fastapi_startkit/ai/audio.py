@@ -157,7 +157,7 @@ class Audio:
         data = await provider.synthesize(
             text=self._text,
             voice=self._voice,
-            model=lab_config.get_model(self._model, ModelType.AUDIO) or "tts-1",
+            model=lab_config.get_model(self._model, ModelType.AUDIO),
             speed=self._speed,
             fmt=self._response_format,
         )
