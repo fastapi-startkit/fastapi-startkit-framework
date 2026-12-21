@@ -12,8 +12,10 @@ from .config.config import (
     OllamaConfig,
     OpenAICompatibleConfig,
     OpenAIConfig,
+    OpenRouterConfig,
 )
-from .config.ai import AIConfig, AISettings
+from .config.ai import AIConfig as AISettings
+from .config.default import AIConfig
 from .decorators import max_steps, max_tokens, model, provider, timeout, top_p
 from .document import Document
 from .embeddings import Embeddings, EmbeddingsFake, EmbeddingsPrompt, EmbeddingsResponse
@@ -62,6 +64,7 @@ __all__ = [
     "OllamaConfig",
     "OpenAICompatibleConfig",
     "OpenAIConfig",
+    "OpenRouterConfig",
     "max_steps",
     "max_tokens",
     "model",

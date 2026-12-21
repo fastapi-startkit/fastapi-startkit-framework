@@ -31,3 +31,20 @@ Option 3.
 - `tests/ai/test_provider_drivers.py`: custom names resolve through `driver`, built-in names still resolve, a custom default provider, unknown and missing drivers raise errors naming provider and driver, `init_chat_model` (mocked) receives `base_url`/`api_key` for `openai-compatible`, the keyless placeholder, `base_url` without `api_key` for `ollama`, `base_url` for `openai` chat, embeddings options for both drivers, and classification through a custom provider.
 - Existing AI tests pass unchanged; full suite with `uv run pytest --ignore=tests/masoniteorm/postgres --cov`.
 - With `langchain-openai` and `langchain-ollama` installed, building agents for a custom `openai-compatible` provider and for `ollama` returns `ChatOpenAI` and `ChatOllama` with the configured base URLs.
+
+## 2026-12-21: Audio provider override and OpenRouter support
+
+### Problem
+
+`Audio` lacked a `.provider(name)` builder method (unlike `Image`), so callers could not override `ai.default_audio` per request, and had no built-in OpenRouter support or `OpenRouterConfig`.
+
+### Decision
+
+- Add `OpenRouterConfig` (`driver="openai-compatible"`, `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL` defaulting to `https://openrouter.ai/api/v1`, `models={"default_audio": "openai/gpt-4o-mini-tts"}`), register `"openrouter"` in `AIConfig.providers`, and export `OpenRouterConfig` from `fastapi_startkit.ai`.
+- Add `Lab.config(provider=None, model_type=ModelType.TEXT)` delegating to `LabConfig.resolve(provider or self.value, model_type)`, and extend `LabConfig.resolve` to honor `ai.default_for_<type>` → `ai.<type.key>` → `ai.default` and alias `"gemini"` to `"google"` when `"gemini"` is not explicitly configured.
+- Add `.provider(name)` on `Audio` and delegate both `Audio` and `Image` provider/model resolution to `LabConfig.resolve(self._provider, ModelType.<AUDIO|IMAGE>)`, `lab_config.get_model(...)`, and `Lab.get_audio_factory(config)` / `Lab.get_image_factory(config, model=...)`.
+- Add `"default_audio": "gemini-2.5-flash-preview-tts"` to `GoogleConfig.models` and `"default_audio": "tts-1"` to `OpenAIConfig.models`.
+
+### Validation
+
+- `tests/ai/test_audio.py` and `tests/ai/test_lab.py`: unittest tests covering `Lab.get_provider(...).config()`, `Audio.provider()`, OpenRouter config defaults/env overrides, model precedence, `default_for_audio` overriding inherited `default_audio`, `default` fallback, `"gemini"` aliasing vs explicit `"gemini"` driver, unknown/unsupported provider errors, and booted `Application` end-to-end `Audio.of(...).provider("openrouter").model("qwen/qwen-audio-3.1-tts-next").speed(0.9).generate()` + `audio.store()`.

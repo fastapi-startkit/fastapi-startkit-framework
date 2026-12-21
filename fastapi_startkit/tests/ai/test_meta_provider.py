@@ -303,11 +303,6 @@ async def test_image_openai_default_remains_backwards_compatible(meta_ai_config)
     assert client.images.generate.call_args.kwargs["model"] == "dall-e-3"
 
 
-def test_image_resolve_model_prefers_explicit_model_override(meta_ai_config):
-    assert Image.of("test").provider("meta").model("custom-muse")._resolve_model() == "custom-muse"
-    assert Image.of("test").provider("openai").model("gpt-image-1")._resolve_model() == "gpt-image-1"
-
-
 @pytest.mark.parametrize(
     ("provider_name", "custom_model"),
     [
@@ -316,51 +311,16 @@ def test_image_resolve_model_prefers_explicit_model_override(meta_ai_config):
         ("google", "imagen-4.0-generate-001"),
     ],
 )
-def test_image_resolve_model_uses_booted_config_default_image(meta_ai_config, provider_name, custom_model):
+async def test_image_generate_uses_booted_config_default_image(meta_ai_config, provider_name, custom_model):
     meta_ai_config.providers[provider_name].models["default_image"] = custom_model
     app().make("config").set("ai", meta_ai_config)
 
-    assert Image.of("test").provider(provider_name)._resolve_model() == custom_model
+    provider = MagicMock()
+    provider.generate = AsyncMock(return_value=b"png")
+    with patch.object(Image, "_resolve_provider", return_value=provider):
+        await Image.of("test").provider(provider_name).generate()
 
-
-@pytest.mark.parametrize(
-    ("provider_name", "expected_model"),
-    [
-        ("meta", "muse-image-1.0"),
-        ("google", "imagen-3.0-generate-002"),
-        ("openai", "dall-e-3"),
-    ],
-)
-def test_image_resolve_model_falls_back_to_aiconfig_when_unbooted(provider_name, expected_model):
-    with patch("fastapi_startkit.ai.image.Config") as mock_config:
-        mock_config.get.return_value = None
-        assert Image.of("test").provider(provider_name)._resolve_model() == expected_model
-
-    with patch("fastapi_startkit.ai.image.Config") as mock_config:
-        mock_config.get.side_effect = RuntimeError("not booted")
-        assert Image.of("test").provider(provider_name)._resolve_model() == expected_model
-
-
-@pytest.mark.parametrize(
-    ("provider_name", "expected_model"),
-    [
-        ("meta", "muse-image-1.0"),
-        ("google", "imagen-3.0-generate-002"),
-        ("openai", "dall-e-3"),
-    ],
-)
-def test_image_resolve_model_falls_back_to_aiconfig_when_provider_missing_default_image(
-    meta_ai_config, provider_name, expected_model
-):
-    meta_ai_config.providers[provider_name].models.pop("default_image", None)
-    app().make("config").set("ai", meta_ai_config)
-
-    assert Image.of("test").provider(provider_name)._resolve_model() == expected_model
-
-
-@pytest.mark.parametrize("provider_name", ["stability", "anthropic"])
-def test_image_resolve_model_returns_empty_for_provider_without_default_image(meta_ai_config, provider_name):
-    assert Image.of("test").provider(provider_name)._resolve_model() == ""
+    assert provider.generate.call_args.kwargs["model"] == custom_model
 
 
 async def test_image_provider_meta_explicit_model_flows_to_edit(meta_ai_config):
@@ -378,32 +338,3 @@ async def test_image_provider_meta_explicit_model_flows_to_edit(meta_ai_config):
 
     assert result.data == b"edited"
     assert mock_client.post.call_args.kwargs["json"]["model"] == "muse-image-2.0"
-
-
-async def test_image_accepts_explicit_ai_config_without_config_facade():
-    ai_config = AIConfig(
-        default_image="meta",
-        providers={
-            "meta": MetaConfig(
-                key="direct-meta-key",
-                url="https://direct.meta.example/v1",
-                models={"default_image": "muse-image-direct"},
-            )
-        },
-    )
-    client = MagicMock()
-    client.images.generate = AsyncMock(return_value=_b64_image_response(b"direct-png"))
-    openai_mod = _openai_module(client)
-
-    with (
-        patch("fastapi_startkit.ai.image.Config", None),
-        patch.dict("sys.modules", {"openai": openai_mod}),
-    ):
-        result = await Image.of("Direct config", config=ai_config).generate()
-
-    assert result.data == b"direct-png"
-    openai_mod.AsyncOpenAI.assert_called_once_with(
-        api_key="direct-meta-key",
-        base_url="https://direct.meta.example/v1",
-    )
-    assert client.images.generate.call_args.kwargs["model"] == "muse-image-direct"

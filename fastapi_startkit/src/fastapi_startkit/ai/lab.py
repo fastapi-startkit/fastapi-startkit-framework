@@ -5,6 +5,20 @@ from enum import StrEnum
 
 from fastapi_startkit import Config
 
+from .audio_factory import (
+    AudioFactory,
+    ElevenLabsAudioFactory,
+    GoogleAudioFactory,
+    OpenAIAudioFactory,
+)
+from .image_factory import (
+    GoogleImageFactory,
+    ImageFactory,
+    MetaImageFactory,
+    OpenAIImageFactory,
+    StabilityImageFactory,
+)
+
 CLIENT_OPTIONS: dict[str, dict[str, str]] = {
     "bedrock": {
         "region": "region_name",
@@ -52,6 +66,7 @@ class Lab(StrEnum):
     BEDROCK = "bedrock"
     OPENAI_COMPATIBLE = "openai-compatible"
     OLLAMA = "ollama"
+    STABILITY = "stability"
 
     def get_api_key(self) -> str:
         return LabConfig(self.value, self).get_api_key()
@@ -68,10 +83,54 @@ class Lab(StrEnum):
             "bedrock": "bedrock_converse",
             "openai-compatible": "openai",
             "ollama": "ollama",
+            "stability": "stability",
         }[self.value]
 
     def get_client_options(self) -> dict[str, str]:
         return LabConfig(self.value, self).get_client_options()
+
+    def get_audio_factory(self, config: LabConfig | None = None) -> AudioFactory:
+        lab_config = config or LabConfig(self.value, self)
+        api_key = lab_config.setting("key") or None
+        base_url = lab_config.setting("url") or None
+        match self:
+            case Lab.OPENAI | Lab.OPENAI_COMPATIBLE:
+                return OpenAIAudioFactory(api_key=api_key, base_url=base_url)
+            case Lab.GOOGLE:
+                return GoogleAudioFactory(api_key=api_key)
+            case Lab.ELEVENLABS:
+                return ElevenLabsAudioFactory(api_key=api_key)
+            case _:
+                raise ValueError(
+                    f"Unknown audio provider: {lab_config.name!r}. Use 'openai', 'google', 'elevenlabs', or 'openrouter'."
+                )
+
+    def get_image_factory(self, config: LabConfig | None = None, model: str | None = None) -> ImageFactory:
+        lab_config = config or LabConfig(self.value, self)
+        api_key = lab_config.setting("key") or None
+        base_url = lab_config.setting("url") or None
+        match self:
+            case Lab.OPENAI:
+                return OpenAIImageFactory(api_key=api_key, base_url=base_url)
+            case Lab.OPENAI_COMPATIBLE:
+                if lab_config.name == "meta":
+                    return MetaImageFactory(
+                        api_key=api_key,
+                        base_url=base_url,
+                        default_model=lab_config.get_model(model, ModelType.IMAGE) or "muse-image-1.0",
+                    )
+                return OpenAIImageFactory(api_key=api_key, base_url=base_url)
+            case Lab.GOOGLE:
+                return GoogleImageFactory(api_key=api_key)
+            case Lab.STABILITY:
+                return StabilityImageFactory()
+            case _:
+                raise ValueError(
+                    f"Unknown image provider: {lab_config.name!r}. Use 'openai', 'google', 'meta', or 'stability'."
+                )
+
+    def config(self, provider: str | None = None, model_type: ModelType = ModelType.TEXT) -> LabConfig:
+        return LabConfig.resolve(provider or self.value, model_type)
 
     @staticmethod
     def get_provider(provider: str | None = None, model_type: ModelType = ModelType.TEXT) -> Lab:
@@ -93,7 +152,14 @@ class LabConfig:
 
     @classmethod
     def resolve(cls, provider: str | None = None, model_type: ModelType = ModelType.TEXT) -> LabConfig:
-        name = provider or Config.get(f"ai.{model_type.key}")
+        name = (
+            provider
+            or Config.get(f"ai.default_for_{model_type.value}")
+            or Config.get(f"ai.{model_type.key}")
+            or Config.get("ai.default")
+        )
+        if name == "gemini" and Config.get("ai.providers.gemini") is None:
+            name = "google"
         driver = Config.get(f"ai.providers.{name}.driver") or name
         if driver not in Lab:
             drivers = ", ".join(lab.value for lab in Lab)

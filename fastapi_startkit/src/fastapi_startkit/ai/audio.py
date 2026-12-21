@@ -4,20 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from typing import TYPE_CHECKING, Optional
 
-if TYPE_CHECKING:
-    from .audio_factory import AudioFactory
+from .audio_factory import AudioFactory
+from .lab import LabConfig, ModelType
 
 try:
     from fastapi_startkit.storage.storage import Storage
 except Exception:  # pragma: no cover
     Storage = None  # type: ignore[assignment,misc]
-
-try:
-    from fastapi_startkit import Config
-except Exception:  # pragma: no cover
-    Config = None  # type: ignore[assignment,misc]
 
 
 class AudioResponse:
@@ -105,7 +99,8 @@ class Audio:
     def __init__(self, text: str):
         self._text = text
         self._voice: str = self._DEFAULT_VOICE
-        self._model: str = "tts-1"
+        self._model: str | None = None
+        self._provider: str | None = None
         self._speed: float = 1.0
         self._response_format: str = "mp3"
 
@@ -141,6 +136,10 @@ class Audio:
         self._model = name
         return self
 
+    def provider(self, name: str) -> "Audio":
+        self._provider = name
+        return self
+
     def speed(self, value: float) -> "Audio":
         """Set speech speed (0.25 – 4.0, default: 1.0)."""
         self._speed = value
@@ -153,51 +152,17 @@ class Audio:
 
     async def generate(self) -> AudioResponse:
         """Call the configured TTS provider and return an :class:`AudioResponse`."""
-        provider = self._resolve_provider()
+        lab_config = LabConfig.resolve(self._provider, ModelType.AUDIO)
+        provider = self._resolve_provider(lab_config)
         data = await provider.synthesize(
             text=self._text,
             voice=self._voice,
-            model=self._model,
+            model=lab_config.get_model(self._model, ModelType.AUDIO),
             speed=self._speed,
             fmt=self._response_format,
         )
         return AudioResponse(data=data, fmt=self._response_format)
 
-    def _resolve_provider(self) -> "AudioFactory":
-        from .audio_factory import (  # noqa: PLC0415
-            ElevenLabsAudioFactory,
-            GoogleAudioFactory,
-            OpenAIAudioFactory,
-        )
-
-        provider_name = "openai"
-        api_key: Optional[str] = None
-        base_url: Optional[str] = None
-        google_key: Optional[str] = None
-        elevenlabs_key: Optional[str] = None
-
-        try:
-            ai_config = Config.get("ai") if Config is not None else None  # type: ignore[union-attr]
-            if ai_config is None:
-                raise RuntimeError("Config not available")
-            provider_name = ai_config.default_audio
-            openai_cfg = ai_config.providers.get("openai")
-            if openai_cfg:
-                api_key = openai_cfg.key or None
-                base_url = openai_cfg.url or None
-            google_cfg = ai_config.providers.get("google")
-            if google_cfg:
-                google_key = google_cfg.key or None
-            el_cfg = ai_config.providers.get("elevenlabs")
-            if el_cfg:
-                elevenlabs_key = el_cfg.key or None
-        except Exception:
-            pass
-
-        if provider_name == "openai":
-            return OpenAIAudioFactory(api_key=api_key, base_url=base_url)
-        if provider_name == "google":
-            return GoogleAudioFactory(api_key=google_key)
-        if provider_name == "elevenlabs":
-            return ElevenLabsAudioFactory(api_key=elevenlabs_key)
-        raise ValueError(f"Unknown audio provider: {provider_name!r}. Use 'openai', 'google', or 'elevenlabs'.")
+    def _resolve_provider(self, lab_config: LabConfig | None = None) -> AudioFactory:
+        lab_config = lab_config or LabConfig.resolve(self._provider, ModelType.AUDIO)
+        return lab_config.driver.get_audio_factory(lab_config)

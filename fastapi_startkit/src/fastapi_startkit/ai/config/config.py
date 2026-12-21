@@ -36,6 +36,7 @@ class OpenAIConfig(Config):
         default_factory=lambda: {
             "default": "gpt-4o",
             "default_image": "dall-e-3",
+            "default_audio": "tts-1",
             "default_embeddings": "text-embedding-3-small",
         }
     )
@@ -52,6 +53,7 @@ class GoogleConfig(Config):
         default_factory=lambda: {
             "default": "gemini-2.5-flash-lite",
             "default_image": "imagen-3.0-generate-002",
+            "default_audio": "gemini-2.5-flash-preview-tts",
             "default_embeddings": "gemini-embedding-001",
             "default_decisions": "gemini-decision-1",
         }
@@ -124,5 +126,18 @@ class MetaConfig(Config):
             "default": "muse-spark-1.3",
             "default_image": "muse-image-1.0",
             "default_transcribe": "muse-voice-transcribe-1.0",
+        }
+    )
+
+
+@dataclass
+class OpenRouterConfig(Config):
+    driver: str = "openai-compatible"
+    key: str = env("OPENROUTER_API_KEY", "", cast=False)
+    url: str = env("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+
+    models: dict[str, str] = field(
+        default_factory=lambda: {
+            "default_audio": "openai/gpt-4o-mini-tts",
         }
     )
