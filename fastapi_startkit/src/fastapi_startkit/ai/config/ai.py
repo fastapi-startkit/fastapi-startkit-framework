@@ -13,6 +13,7 @@ from fastapi_startkit.ai import (
     MetaConfig,
     OllamaConfig,
     OpenAIConfig,
+    OpenRouterConfig,
 )
 
 
@@ -35,6 +36,7 @@ class AIConfig(Config):
             "bedrock": BedrockConfig(),
             "ollama": OllamaConfig(),
             "meta": MetaConfig(),
+            "openrouter": OpenRouterConfig(),
         }
     )
 

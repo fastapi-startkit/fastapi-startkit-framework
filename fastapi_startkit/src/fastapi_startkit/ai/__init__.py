@@ -12,6 +12,7 @@ from .config.config import (
     OllamaConfig,
     OpenAICompatibleConfig,
     OpenAIConfig,
+    OpenRouterConfig,
 )
 from .config.ai import AIConfig, AISettings
 from .decorators import max_steps, max_tokens, model, provider, timeout, top_p
@@ -62,6 +63,7 @@ __all__ = [
     "OllamaConfig",
     "OpenAICompatibleConfig",
     "OpenAIConfig",
+    "OpenRouterConfig",
     "max_steps",
     "max_tokens",
     "model",

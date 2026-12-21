@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from typing import TYPE_CHECKING, Optional
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, Optional
+
+from dotty_dict import Dotty
 
 if TYPE_CHECKING:
     from .audio_factory import AudioFactory
@@ -18,6 +21,14 @@ try:
     from fastapi_startkit import Config
 except Exception:  # pragma: no cover
     Config = None  # type: ignore[assignment,misc]
+
+
+def _read(obj: Any, key: str, default: Any = None) -> Any:
+    if obj is None:
+        return default
+    if isinstance(obj, (Mapping, Dotty)):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
 
 
 class AudioResponse:
@@ -102,17 +113,19 @@ class Audio:
     _DEFAULT_FEMALE_VOICE = "nova"
     _DEFAULT_MALE_VOICE = "onyx"
 
-    def __init__(self, text: str):
+    def __init__(self, text: str, config: Any = None):
         self._text = text
         self._voice: str = self._DEFAULT_VOICE
-        self._model: str = "tts-1"
+        self._model: str | None = None
+        self._provider: str | None = None
         self._speed: float = 1.0
         self._response_format: str = "mp3"
+        self._config: Any = config
 
     @classmethod
-    def of(cls, text: str) -> "Audio":
+    def of(cls, text: str, config: Any = None) -> "Audio":
         """Create an :class:`Audio` builder with the given input text."""
-        return cls(text)
+        return cls(text, config=config)
 
     def female(self) -> "Audio":
         """Use a female voice (``nova``)."""
@@ -141,6 +154,10 @@ class Audio:
         self._model = name
         return self
 
+    def provider(self, name: str) -> "Audio":
+        self._provider = name
+        return self
+
     def speed(self, value: float) -> "Audio":
         """Set speech speed (0.25 – 4.0, default: 1.0)."""
         self._speed = value
@@ -157,11 +174,55 @@ class Audio:
         data = await provider.synthesize(
             text=self._text,
             voice=self._voice,
-            model=self._model,
+            model=self._resolve_model(),
             speed=self._speed,
             fmt=self._response_format,
         )
         return AudioResponse(data=data, fmt=self._response_format)
+
+    def _get_ai_config(self) -> Any:
+        if self._config is not None:
+            return self._config
+        try:
+            return Config.get("ai") if Config is not None else None  # type: ignore[union-attr]
+        except Exception:
+            return None
+
+    def _resolve_provider_name(self, ai_config: Any = None) -> str:
+        if self._provider:
+            return self._provider
+        if ai_config is None:
+            ai_config = self._get_ai_config()
+        for attr in ("default_for_audio", "default_audio", "default"):
+            value = _read(ai_config, attr)
+            if isinstance(value, str) and value:
+                return value
+        return "openai"
+
+    @staticmethod
+    def _configured_default_audio_model(ai_config: Any, provider_name: str) -> str | None:
+        providers = _read(ai_config, "providers")
+        provider_cfg = _read(providers, provider_name)
+        models = _read(provider_cfg, "models")
+        default_model = _read(models, "default_audio")
+        if isinstance(default_model, str) and default_model:
+            return default_model
+        return None
+
+    def _resolve_model(self) -> str:
+        if self._model:
+            return self._model
+        ai_config = self._get_ai_config()
+        provider_name = self._resolve_provider_name(ai_config)
+        default_model = self._configured_default_audio_model(ai_config, provider_name)
+        if default_model:
+            return default_model
+        from .config.ai import AIConfig  # noqa: PLC0415
+
+        fallback_model = self._configured_default_audio_model(AIConfig(), provider_name)
+        if fallback_model:
+            return fallback_model
+        return "tts-1"
 
     def _resolve_provider(self) -> "AudioFactory":
         from .audio_factory import (  # noqa: PLC0415
@@ -170,29 +231,30 @@ class Audio:
             OpenAIAudioFactory,
         )
 
-        provider_name = "openai"
+        ai_config = self._get_ai_config()
+        provider_name = self._resolve_provider_name(ai_config)
         api_key: Optional[str] = None
         base_url: Optional[str] = None
         google_key: Optional[str] = None
         elevenlabs_key: Optional[str] = None
+        openrouter_key: Optional[str] = None
+        openrouter_url: Optional[str] = None
 
-        try:
-            ai_config = Config.get("ai") if Config is not None else None  # type: ignore[union-attr]
-            if ai_config is None:
-                raise RuntimeError("Config not available")
-            provider_name = ai_config.default_audio
-            openai_cfg = ai_config.providers.get("openai")
-            if openai_cfg:
-                api_key = openai_cfg.key or None
-                base_url = openai_cfg.url or None
-            google_cfg = ai_config.providers.get("google")
-            if google_cfg:
-                google_key = google_cfg.key or None
-            el_cfg = ai_config.providers.get("elevenlabs")
-            if el_cfg:
-                elevenlabs_key = el_cfg.key or None
-        except Exception:
-            pass
+        providers = _read(ai_config, "providers")
+        openai_cfg = _read(providers, "openai")
+        if openai_cfg is not None:
+            api_key = _read(openai_cfg, "key") or None
+            base_url = _read(openai_cfg, "url") or None
+        google_cfg = _read(providers, "google")
+        if google_cfg is not None:
+            google_key = _read(google_cfg, "key") or None
+        el_cfg = _read(providers, "elevenlabs")
+        if el_cfg is not None:
+            elevenlabs_key = _read(el_cfg, "key") or None
+        openrouter_cfg = _read(providers, "openrouter")
+        if openrouter_cfg is not None:
+            openrouter_key = _read(openrouter_cfg, "key") or None
+            openrouter_url = _read(openrouter_cfg, "url") or None
 
         if provider_name == "openai":
             return OpenAIAudioFactory(api_key=api_key, base_url=base_url)
@@ -200,4 +262,29 @@ class Audio:
             return GoogleAudioFactory(api_key=google_key)
         if provider_name == "elevenlabs":
             return ElevenLabsAudioFactory(api_key=elevenlabs_key)
-        raise ValueError(f"Unknown audio provider: {provider_name!r}. Use 'openai', 'google', or 'elevenlabs'.")
+        if provider_name == "openrouter":
+            if openrouter_key is None or openrouter_url is None:
+                from .config.config import OpenRouterConfig  # noqa: PLC0415
+
+                defaults = OpenRouterConfig()
+                if openrouter_key is None:
+                    openrouter_key = defaults.key or None
+                if openrouter_url is None:
+                    openrouter_url = defaults.url or None
+            return OpenAIAudioFactory(api_key=openrouter_key, base_url=openrouter_url)
+
+        provider_cfg = _read(providers, provider_name)
+        driver = _read(provider_cfg, "driver")
+        if isinstance(driver, str) and driver:
+            cfg_key = _read(provider_cfg, "key") or None
+            cfg_url = _read(provider_cfg, "url") or None
+            if driver in ("openai", "openai-compatible"):
+                return OpenAIAudioFactory(api_key=cfg_key, base_url=cfg_url)
+            if driver == "google":
+                return GoogleAudioFactory(api_key=cfg_key)
+            if driver == "elevenlabs":
+                return ElevenLabsAudioFactory(api_key=cfg_key)
+
+        raise ValueError(
+            f"Unknown audio provider: {provider_name!r}. Use 'openai', 'google', 'elevenlabs', or 'openrouter'."
+        )

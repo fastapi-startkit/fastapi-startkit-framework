@@ -126,3 +126,16 @@ class MetaConfig(Config):
             "default_transcribe": "muse-voice-transcribe-1.0",
         }
     )
+
+
+@dataclass
+class OpenRouterConfig(Config):
+    driver: str = "openai-compatible"
+    key: str = env("OPENROUTER_API_KEY", "", cast=False)
+    url: str = env("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+
+    models: dict[str, str] = field(
+        default_factory=lambda: {
+            "default_audio": "openai/gpt-4o-mini-tts",
+        }
+    )

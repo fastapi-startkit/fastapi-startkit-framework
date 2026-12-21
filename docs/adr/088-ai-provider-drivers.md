@@ -31,3 +31,20 @@ Option 3.
 - `tests/ai/test_provider_drivers.py`: custom names resolve through `driver`, built-in names still resolve, a custom default provider, unknown and missing drivers raise errors naming provider and driver, `init_chat_model` (mocked) receives `base_url`/`api_key` for `openai-compatible`, the keyless placeholder, `base_url` without `api_key` for `ollama`, `base_url` for `openai` chat, embeddings options for both drivers, and classification through a custom provider.
 - Existing AI tests pass unchanged; full suite with `uv run pytest --ignore=tests/masoniteorm/postgres --cov`.
 - With `langchain-openai` and `langchain-ollama` installed, building agents for a custom `openai-compatible` provider and for `ollama` returns `ChatOpenAI` and `ChatOllama` with the configured base URLs.
+
+## 2026-12-21: Audio provider override and OpenRouter support
+
+### Problem
+
+`Audio` lacked a `.provider(name)` builder method (unlike `Image`), so callers could not override `ai.default_audio` per request, and had no built-in OpenRouter support or `OpenRouterConfig`.
+
+### Decision
+
+- Add `OpenRouterConfig` (`driver="openai-compatible"`, `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL` defaulting to `https://openrouter.ai/api/v1`, `models={"default_audio": "openai/gpt-4o-mini-tts"}`), register `"openrouter"` in `AIConfig.providers`, and export `OpenRouterConfig` from `fastapi_startkit.ai`.
+- Mirror `Image` on `Audio`: add optional `config` parameter on `Audio`/`Audio.of`, add `.provider(name)`, resolve provider name from explicit override, then `ai.default_for_audio`, then `ai.default_audio`, then `ai.default`, then `"openai"`; resolve model from explicit `.model(name)` then `ai.providers.{name}.models.default_audio` then `AIConfig` fallback then `"tts-1"`.
+- Route `provider_name == "openrouter"` to `OpenAIAudioFactory` with OpenRouter's `api_key` and `base_url` (falling back to `OpenRouterConfig()` defaults when config is unbooted or missing the entry), because OpenRouter exposes an OpenAI-compatible `POST /api/v1/audio/speech` endpoint.
+- For any other provider name configured under `ai.providers`, fall back to resolving the audio factory through its `driver` (`openai`, `openai-compatible`, `google`, `elevenlabs`), matching the driver-based pattern in ADR 088.
+
+### Validation
+
+- `tests/ai/test_audio.py`: unittest tests covering `.provider()`, OpenRouter config defaults/env overrides, OpenRouter resolution with booted config, unbooted fallback, explicit `config` injection, model resolution fallback, `default_for_audio` overriding inherited `default_audio`, `default` fallback when `default_audio` is empty, custom provider resolution through `driver` (e.g. `gemini` with `GoogleConfig`), unknown provider error, and end-to-end `Audio.of(...).provider("openrouter").model("qwen/qwen-audio-3.1-tts-next").speed(0.9).generate()`.
