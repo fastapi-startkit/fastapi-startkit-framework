@@ -41,9 +41,9 @@ Option 3.
 ### Decision
 
 - Add `OpenRouterConfig` (`driver="openai-compatible"`, `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL` defaulting to `https://openrouter.ai/api/v1`, `models={"default_audio": "openai/gpt-4o-mini-tts"}`), register `"openrouter"` in `AIConfig.providers`, and export `OpenRouterConfig` from `fastapi_startkit.ai`.
-- Mirror `Image` on `Audio`: add optional `config` parameter on `Audio`/`Audio.of`, add `.provider(name)`, resolve provider name from explicit override, then `ai.default_for_audio`, then `ai.default_audio`, then `ai.default`, then `"openai"`; resolve model from explicit `.model(name)` then the selected provider's `models.default_audio` (configured or built-in default) then `"tts-1"`.
-- Resolve every audio provider through a single driver-based path: look up the selected provider's config (aliasing `"gemini"` to `"google"` when `"gemini"` is not explicitly configured) alongside its built-in default config (`OpenAIConfig`, `GoogleConfig`, `ElevenLabsConfig`, `OpenRouterConfig`), then dispatch by `driver` (`openai` / `openai-compatible` → `OpenAIAudioFactory`, `google` → `GoogleAudioFactory`, `elevenlabs` → `ElevenLabsAudioFactory`).
-- Add `"default_audio": "gemini-2.5-flash-preview-tts"` to `GoogleConfig.models` so Google/Gemini audio does not fall back to OpenAI's `"tts-1"`.
+- Extend `LabConfig` with `url`, `api_key`, and `model` alongside `name` and `driver`, and add `Lab.get_config(model=None, provider=None, type=ModelType.TEXT, config=...) -> LabConfig` to centralize provider selection (`provider` override, `default_for_<type>`, `default_<type>`, `default`), `"gemini"`-to-`"google"` aliasing (only when `"gemini"` is unconfigured), built-in default fallback, and model resolution.
+- Mirror `Image` on `Audio`: add optional `config` parameter on `Audio`/`Audio.of`, add `.provider(name)`, delegate resolution to `Lab.get_config(model=..., provider=..., type=ModelType.AUDIO, config=...)`, and dispatch audio factories by `Lab` driver (`OPENAI` / `OPENAI_COMPATIBLE` → `OpenAIAudioFactory`, `GOOGLE` → `GoogleAudioFactory`, `ELEVENLABS` → `ElevenLabsAudioFactory`).
+- Add `"default_audio": "gemini-2.5-flash-preview-tts"` to `GoogleConfig.models` and `"default_audio": "tts-1"` to `OpenAIConfig.models`.
 
 ### Validation
 

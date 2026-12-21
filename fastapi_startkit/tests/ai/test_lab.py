@@ -51,3 +51,60 @@ class TestLab(unittest.TestCase):
     def test_get_model_url_text(self):
         self.assertEqual(Lab.get_model_url(), "google_genai:gemini-2.5-flash-lite")
         self.assertEqual(Lab.get_model_url("anthropic"), "anthropic:claude-sonnet-4-6")
+
+    def test_get_config_returns_name_driver_url_and_model(self):
+        from fastapi_startkit.ai import OpenRouterConfig
+        from fastapi_startkit.ai.lab import LabConfig
+
+        cfg = Lab.get_config(
+            provider="openrouter",
+            type=ModelType.AUDIO,
+            config=AIConfig(providers={"openrouter": OpenRouterConfig(key="or-key")}),
+        )
+
+        self.assertIsInstance(cfg, LabConfig)
+        self.assertEqual(cfg.name, "openrouter")
+        self.assertIs(cfg.driver, Lab.OPENAI_COMPATIBLE)
+        self.assertEqual(cfg.url, "https://openrouter.ai/api/v1")
+        self.assertEqual(cfg.api_key, "or-key")
+        self.assertEqual(cfg.model, "openai/gpt-4o-mini-tts")
+
+    def test_get_config_explicit_model_overrides_default(self):
+        cfg = Lab.get_config(model="tts-1-hd", provider="openai", type=ModelType.AUDIO)
+
+        self.assertEqual(cfg.name, "openai")
+        self.assertIs(cfg.driver, Lab.OPENAI)
+        self.assertEqual(cfg.url, "https://api.openai.com/v1")
+        self.assertEqual(cfg.model, "tts-1-hd")
+
+    def test_get_config_aliases_gemini_to_google_only_when_unconfigured(self):
+        import os
+        from unittest.mock import patch
+
+        from fastapi_startkit.ai import GoogleConfig, OpenAICompatibleConfig
+
+        aliased = Lab.get_config(
+            provider="gemini",
+            type=ModelType.AUDIO,
+            config=AIConfig(providers={"google": GoogleConfig(key="g-key")}),
+        )
+        self.assertEqual(aliased.name, "gemini")
+        self.assertIs(aliased.driver, Lab.GOOGLE)
+        self.assertEqual(aliased.api_key, "g-key")
+        self.assertEqual(aliased.model, "gemini-2.5-flash-preview-tts")
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "env-secret"}):
+            explicit = Lab.get_config(
+                provider="gemini",
+                type=ModelType.AUDIO,
+                config=AIConfig(providers={"gemini": OpenAICompatibleConfig(key="", url="https://proxy.example/v1")}),
+            )
+        self.assertEqual(explicit.name, "gemini")
+        self.assertIs(explicit.driver, Lab.OPENAI_COMPATIBLE)
+        self.assertEqual(explicit.url, "https://proxy.example/v1")
+        self.assertIsNone(explicit.api_key)
+        self.assertIsNone(explicit.model)
+
+    def test_get_config_unknown_provider_raises_value_error(self):
+        with self.assertRaisesRegex(ValueError, "unknown driver"):
+            Lab.get_config(provider="unknown", type=ModelType.AUDIO)
