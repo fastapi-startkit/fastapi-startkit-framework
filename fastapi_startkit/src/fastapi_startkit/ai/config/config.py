@@ -36,6 +36,7 @@ class OpenAIConfig(Config):
         default_factory=lambda: {
             "default": "gpt-4o",
             "default_image": "dall-e-3",
+            "default_audio": "tts-1",
             "default_embeddings": "text-embedding-3-small",
         }
     )

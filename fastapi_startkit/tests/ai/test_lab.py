@@ -51,3 +51,14 @@ class TestLab(unittest.TestCase):
     def test_get_model_url_text(self):
         self.assertEqual(Lab.get_model_url(), "google_genai:gemini-2.5-flash-lite")
         self.assertEqual(Lab.get_model_url("anthropic"), "anthropic:claude-sonnet-4-6")
+
+    def test_config_resolves_provider_lab_config(self):
+        from fastapi_startkit.ai.lab import LabConfig
+
+        config = Lab.get_provider("google", ModelType.AUDIO).config()
+        self.assertEqual(config, LabConfig("google", Lab.GOOGLE))
+        self.assertEqual(config.get_model(model_type=ModelType.AUDIO), "gemini-2.5-flash-preview-tts")
+
+        openrouter_config = Lab.OPENAI.config("openrouter", ModelType.AUDIO)
+        self.assertEqual(openrouter_config, LabConfig("openrouter", Lab.OPENAI_COMPATIBLE))
+        self.assertEqual(openrouter_config.get_model(model_type=ModelType.AUDIO), "openai/gpt-4o-mini-tts")

@@ -73,6 +73,9 @@ class Lab(StrEnum):
     def get_client_options(self) -> dict[str, str]:
         return LabConfig(self.value, self).get_client_options()
 
+    def config(self, provider: str | None = None, model_type: ModelType = ModelType.TEXT) -> LabConfig:
+        return LabConfig.resolve(provider or self.value, model_type)
+
     @staticmethod
     def get_provider(provider: str | None = None, model_type: ModelType = ModelType.TEXT) -> Lab:
         return LabConfig.resolve(provider, model_type).driver
@@ -93,7 +96,14 @@ class LabConfig:
 
     @classmethod
     def resolve(cls, provider: str | None = None, model_type: ModelType = ModelType.TEXT) -> LabConfig:
-        name = provider or Config.get(f"ai.{model_type.key}")
+        name = (
+            provider
+            or Config.get(f"ai.default_for_{model_type.value}")
+            or Config.get(f"ai.{model_type.key}")
+            or Config.get("ai.default")
+        )
+        if name == "gemini" and Config.get("ai.providers.gemini") is None:
+            name = "google"
         driver = Config.get(f"ai.providers.{name}.driver") or name
         if driver not in Lab:
             drivers = ", ".join(lab.value for lab in Lab)

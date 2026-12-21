@@ -3,12 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
-from dataclasses import dataclass
 import uuid
-from typing import Any
-
-from dotty_dict import Dotty
 
 from .audio_factory import (
     AudioFactory,
@@ -16,68 +11,12 @@ from .audio_factory import (
     GoogleAudioFactory,
     OpenAIAudioFactory,
 )
-from .config.config import (
-    ElevenLabsConfig,
-    GoogleConfig,
-    OpenAIConfig,
-    OpenRouterConfig,
-)
+from .lab import Lab, LabConfig, ModelType
 
 try:
     from fastapi_startkit.storage.storage import Storage
 except Exception:  # pragma: no cover
     Storage = None  # type: ignore[assignment,misc]
-
-try:
-    from fastapi_startkit import Config
-except Exception:  # pragma: no cover
-    Config = None  # type: ignore[assignment,misc]
-
-_BuiltinProviderConfig = OpenAIConfig | GoogleConfig | ElevenLabsConfig | OpenRouterConfig
-
-_PROVIDER_ALIASES: dict[str, str] = {
-    "gemini": "google",
-}
-
-_BUILTIN_PROVIDERS: dict[str, type[_BuiltinProviderConfig]] = {
-    "openai": OpenAIConfig,
-    "google": GoogleConfig,
-    "elevenlabs": ElevenLabsConfig,
-    "openrouter": OpenRouterConfig,
-}
-
-
-def _read_attr(source: object, key: str) -> Any:
-    if isinstance(source, (Mapping, Dotty)):
-        return source.get(key)
-    return getattr(source, key, None)
-
-
-def _read_str(source: object, key: str) -> str | None:
-    value = _read_attr(source, key)
-    return value if isinstance(value, str) and value else None
-
-
-@dataclass(frozen=True)
-class _ResolvedAudioProvider:
-    name: str
-    driver: str | None
-    api_key: str | None = None
-    base_url: str | None = None
-    default_model: str = "tts-1"
-
-    def build_factory(self) -> AudioFactory:
-        match self.driver:
-            case "openai" | "openai-compatible":
-                return OpenAIAudioFactory(api_key=self.api_key, base_url=self.base_url)
-            case "google":
-                return GoogleAudioFactory(api_key=self.api_key)
-            case "elevenlabs":
-                return ElevenLabsAudioFactory(api_key=self.api_key)
-            case _:
-                raise ValueError(
-                    f"Unknown audio provider: {self.name!r}. Use 'openai', 'google', 'elevenlabs', or 'openrouter'."
-                )
 
 
 class AudioResponse:
@@ -162,19 +101,18 @@ class Audio:
     _DEFAULT_FEMALE_VOICE = "nova"
     _DEFAULT_MALE_VOICE = "onyx"
 
-    def __init__(self, text: str, config: Any = None):
+    def __init__(self, text: str):
         self._text = text
         self._voice: str = self._DEFAULT_VOICE
         self._model: str | None = None
         self._provider: str | None = None
         self._speed: float = 1.0
         self._response_format: str = "mp3"
-        self._config: Any = config
 
     @classmethod
-    def of(cls, text: str, config: Any = None) -> "Audio":
+    def of(cls, text: str) -> "Audio":
         """Create an :class:`Audio` builder with the given input text."""
-        return cls(text, config=config)
+        return cls(text)
 
     def female(self) -> "Audio":
         """Use a female voice (``nova``)."""
@@ -219,67 +157,36 @@ class Audio:
 
     async def generate(self) -> AudioResponse:
         """Call the configured TTS provider and return an :class:`AudioResponse`."""
-        resolved = self._resolve_audio_provider()
-        provider = self._resolve_provider(resolved)
-        model = self._model or resolved.default_model
+        provider = self._resolve_provider()
         data = await provider.synthesize(
             text=self._text,
             voice=self._voice,
-            model=model,
+            model=self._resolve_model(),
             speed=self._speed,
             fmt=self._response_format,
         )
         return AudioResponse(data=data, fmt=self._response_format)
 
-    def _get_ai_config(self) -> Any:
-        if self._config is not None:
-            return self._config
-        try:
-            return Config.get("ai") if Config is not None else None  # type: ignore[union-attr]
-        except Exception:
-            return None
-
-    def _resolve_provider_name(self, ai_config: Any = None) -> str:
-        if self._provider:
-            return self._provider
-        ai_config = self._get_ai_config() if ai_config is None else ai_config
-        for attr in ("default_for_audio", "default_audio", "default"):
-            if name := _read_str(ai_config, attr):
-                return name
-        return "openai"
-
-    def _resolve_audio_provider(self) -> _ResolvedAudioProvider:
-        ai_config = self._get_ai_config()
-        name = self._resolve_provider_name(ai_config)
-        providers = _read_attr(ai_config, "providers")
-        cfg = _read_attr(providers, name)
-        lookup_name = name
-        if cfg is None:
-            lookup_name = _PROVIDER_ALIASES.get(name, name)
-            cfg = _read_attr(providers, lookup_name) if lookup_name != name else None
-            if cfg is None and lookup_name in _BUILTIN_PROVIDERS:
-                cfg = _BUILTIN_PROVIDERS[lookup_name]()
-        if cfg is None:
-            return _ResolvedAudioProvider(name=name, driver=None)
-
-        builtin = _BUILTIN_PROVIDERS.get(lookup_name)
-        driver = _read_str(cfg, "driver") or (builtin.driver if builtin is not None else None)
-        models = _read_attr(cfg, "models")
-        default_model = _read_str(models, "default_audio")
-        if default_model is None and builtin is not None and driver == builtin.driver:
-            default_model = builtin().models.get("default_audio")
-        return _ResolvedAudioProvider(
-            name=name,
-            driver=driver,
-            api_key=_read_str(cfg, "key"),
-            base_url=_read_str(cfg, "url"),
-            default_model=default_model or "tts-1",
-        )
-
     def _resolve_model(self) -> str:
         if self._model:
             return self._model
-        return self._resolve_audio_provider().default_model
+        try:
+            return LabConfig.resolve(self._provider, ModelType.AUDIO).get_model(model_type=ModelType.AUDIO) or "tts-1"
+        except ValueError:
+            return "tts-1"
 
-    def _resolve_provider(self, resolved: _ResolvedAudioProvider | None = None) -> AudioFactory:
-        return (resolved or self._resolve_audio_provider()).build_factory()
+    def _resolve_provider(self) -> AudioFactory:
+        lab = LabConfig.resolve(self._provider, ModelType.AUDIO)
+        api_key = lab.setting("key") or None
+        base_url = lab.setting("url") or None
+        match lab.driver:
+            case Lab.OPENAI | Lab.OPENAI_COMPATIBLE:
+                return OpenAIAudioFactory(api_key=api_key, base_url=base_url)
+            case Lab.GOOGLE:
+                return GoogleAudioFactory(api_key=api_key)
+            case Lab.ELEVENLABS:
+                return ElevenLabsAudioFactory(api_key=api_key)
+            case _:
+                raise ValueError(
+                    f"Unknown audio provider: {lab.name!r}. Use 'openai', 'google', 'elevenlabs', or 'openrouter'."
+                )
