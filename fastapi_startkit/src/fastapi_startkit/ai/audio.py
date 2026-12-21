@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 import uuid
 from typing import Any
@@ -46,13 +46,6 @@ _BUILTIN_PROVIDERS: dict[str, type[_BuiltinProviderConfig]] = {
     "openrouter": OpenRouterConfig,
 }
 
-_AUDIO_FACTORIES: dict[str, Callable[[str | None, str | None], AudioFactory]] = {
-    "openai": lambda key, url: OpenAIAudioFactory(api_key=key, base_url=url),
-    "openai-compatible": lambda key, url: OpenAIAudioFactory(api_key=key, base_url=url),
-    "google": lambda key, _url: GoogleAudioFactory(api_key=key),
-    "elevenlabs": lambda key, _url: ElevenLabsAudioFactory(api_key=key),
-}
-
 
 def _read_attr(source: object, key: str) -> Any:
     if isinstance(source, (Mapping, Dotty)):
@@ -74,12 +67,17 @@ class _ResolvedAudioProvider:
     default_model: str = "tts-1"
 
     def build_factory(self) -> AudioFactory:
-        factory = _AUDIO_FACTORIES.get(self.driver or "")
-        if factory is None:
-            raise ValueError(
-                f"Unknown audio provider: {self.name!r}. Use 'openai', 'google', 'elevenlabs', or 'openrouter'."
-            )
-        return factory(self.api_key, self.base_url)
+        match self.driver:
+            case "openai" | "openai-compatible":
+                return OpenAIAudioFactory(api_key=self.api_key, base_url=self.base_url)
+            case "google":
+                return GoogleAudioFactory(api_key=self.api_key)
+            case "elevenlabs":
+                return ElevenLabsAudioFactory(api_key=self.api_key)
+            case _:
+                raise ValueError(
+                    f"Unknown audio provider: {self.name!r}. Use 'openai', 'google', 'elevenlabs', or 'openrouter'."
+                )
 
 
 class AudioResponse:
@@ -265,13 +263,17 @@ class Audio:
             return _ResolvedAudioProvider(name=name, driver=None)
 
         builtin = _BUILTIN_PROVIDERS.get(lookup_name)
+        driver = _read_str(cfg, "driver") or (builtin.driver if builtin is not None else None)
         models = _read_attr(cfg, "models")
+        default_model = _read_str(models, "default_audio")
+        if default_model is None and builtin is not None and driver == builtin.driver:
+            default_model = builtin().models.get("default_audio")
         return _ResolvedAudioProvider(
             name=name,
-            driver=_read_str(cfg, "driver") or (builtin.driver if builtin is not None else None),
+            driver=driver,
             api_key=_read_str(cfg, "key"),
             base_url=_read_str(cfg, "url"),
-            default_model=_read_str(models, "default_audio") or "tts-1",
+            default_model=default_model or "tts-1",
         )
 
     def _resolve_model(self) -> str:
