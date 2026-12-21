@@ -4,32 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING
 
-from dotty_dict import Dotty
+from .image_factory import ImageFactory
+from .lab import LabConfig, ModelType
 
 if TYPE_CHECKING:
     from .document import Document
-    from .image_factory import ImageFactory
 
 try:
     from fastapi_startkit.storage.storage import Storage
 except Exception:  # pragma: no cover
     Storage = None  # type: ignore[assignment,misc]
-
-try:
-    from fastapi_startkit import Config
-except Exception:  # pragma: no cover
-    Config = None  # type: ignore[assignment,misc]
-
-
-def _read(obj: Any, key: str, default: Any = None) -> Any:
-    if obj is None:
-        return default
-    if isinstance(obj, (Mapping, Dotty)):
-        return obj.get(key, default)
-    return getattr(obj, key, default)
 
 
 class ImageResponse:
@@ -120,19 +106,18 @@ class Image:
     _PORTRAIT_SIZE = "1024x1792"
     _SQUARE_SIZE = "1024x1024"
 
-    def __init__(self, prompt: str, config: Any = None):
+    def __init__(self, prompt: str):
         self._prompt = prompt
         self._attachments: list[Document] = []
         self._size: str = self._SQUARE_SIZE
         self._model: str | None = None
         self._provider: str | None = None
         self._quality: str = "standard"
-        self._config: Any = config
 
     @classmethod
-    def of(cls, prompt: str, config: Any = None) -> "Image":
+    def of(cls, prompt: str) -> "Image":
         """Create an :class:`Image` builder with the given prompt."""
-        return cls(prompt, config=config)
+        return cls(prompt)
 
     def attachments(self, docs: list) -> "Image":
         """Attach :class:`~fastapi_startkit.ai.Document` objects for an editing request."""
@@ -169,7 +154,8 @@ class Image:
 
     async def generate(self) -> ImageResponse:
         """Call the configured image provider and return an :class:`ImageResponse`."""
-        provider = self._resolve_provider()
+        lab_config = LabConfig.resolve(self._provider, ModelType.IMAGE)
+        provider = self._resolve_provider(lab_config)
 
         if self._attachments:
             image_bytes = await provider.edit(
@@ -181,94 +167,12 @@ class Image:
             image_bytes = await provider.generate(
                 prompt=self._prompt,
                 size=self._size,
-                model=self._resolve_model(),
+                model=lab_config.get_model(self._model, ModelType.IMAGE),
                 quality=self._quality,
             )
 
         return ImageResponse(data=image_bytes, fmt="png")
 
-    def _get_ai_config(self) -> Any:
-        if self._config is not None:
-            return self._config
-        try:
-            return Config.get("ai") if Config is not None else None  # type: ignore[union-attr]
-        except Exception:
-            return None
-
-    def _resolve_provider_name(self, ai_config: Any = None) -> str:
-        if self._provider:
-            return self._provider
-        if ai_config is None:
-            ai_config = self._get_ai_config()
-        default_image = _read(ai_config, "default_image")
-        if isinstance(default_image, str) and default_image:
-            return default_image
-        return "openai"
-
-    @staticmethod
-    def _configured_default_image_model(ai_config: Any, provider_name: str) -> str | None:
-        providers = _read(ai_config, "providers")
-        provider_cfg = _read(providers, provider_name)
-        models = _read(provider_cfg, "models")
-        default_model = _read(models, "default_image")
-        if isinstance(default_model, str) and default_model:
-            return default_model
-        return None
-
-    def _resolve_model(self) -> str:
-        if self._model:
-            return self._model
-        ai_config = self._get_ai_config()
-        provider_name = self._resolve_provider_name(ai_config)
-        default_model = self._configured_default_image_model(ai_config, provider_name)
-        if default_model:
-            return default_model
-        from .config.default import AIConfig  # noqa: PLC0415
-
-        fallback_model = self._configured_default_image_model(AIConfig(), provider_name)
-        if fallback_model:
-            return fallback_model
-        return ""
-
-    def _resolve_provider(self) -> "ImageFactory":
-        from .image_factory import (  # noqa: PLC0415
-            GoogleImageFactory,
-            MetaImageFactory,
-            OpenAIImageFactory,
-            StabilityImageFactory,
-        )
-
-        ai_config = self._get_ai_config()
-        provider_name = self._resolve_provider_name(ai_config)
-        api_key: Optional[str] = None
-        base_url: Optional[str] = None
-        google_key: Optional[str] = None
-        meta_key: Optional[str] = None
-        meta_url: Optional[str] = None
-
-        providers = _read(ai_config, "providers")
-        openai_cfg = _read(providers, "openai")
-        if openai_cfg is not None:
-            api_key = _read(openai_cfg, "key") or None
-            base_url = _read(openai_cfg, "url") or None
-        google_cfg = _read(providers, "google")
-        if google_cfg is not None:
-            google_key = _read(google_cfg, "key") or None
-        meta_cfg = _read(providers, "meta")
-        if meta_cfg is not None:
-            meta_key = _read(meta_cfg, "key") or None
-            meta_url = _read(meta_cfg, "url") or None
-
-        if provider_name == "openai":
-            return OpenAIImageFactory(api_key=api_key, base_url=base_url)
-        if provider_name == "google":
-            return GoogleImageFactory(api_key=google_key)
-        if provider_name == "meta":
-            return MetaImageFactory(
-                api_key=meta_key,
-                base_url=meta_url,
-                default_model=self._resolve_model(),
-            )
-        if provider_name == "stability":
-            return StabilityImageFactory()
-        raise ValueError(f"Unknown image provider: {provider_name!r}. Use 'openai', 'google', 'meta', or 'stability'.")
+    def _resolve_provider(self, lab_config: LabConfig | None = None) -> ImageFactory:
+        lab_config = lab_config or LabConfig.resolve(self._provider, ModelType.IMAGE)
+        return lab_config.driver.get_image_factory(lab_config, model=self._model)

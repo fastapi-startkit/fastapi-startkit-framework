@@ -11,6 +11,13 @@ from .audio_factory import (
     GoogleAudioFactory,
     OpenAIAudioFactory,
 )
+from .image_factory import (
+    GoogleImageFactory,
+    ImageFactory,
+    MetaImageFactory,
+    OpenAIImageFactory,
+    StabilityImageFactory,
+)
 
 CLIENT_OPTIONS: dict[str, dict[str, str]] = {
     "bedrock": {
@@ -59,6 +66,7 @@ class Lab(StrEnum):
     BEDROCK = "bedrock"
     OPENAI_COMPATIBLE = "openai-compatible"
     OLLAMA = "ollama"
+    STABILITY = "stability"
 
     def get_api_key(self) -> str:
         return LabConfig(self.value, self).get_api_key()
@@ -75,6 +83,7 @@ class Lab(StrEnum):
             "bedrock": "bedrock_converse",
             "openai-compatible": "openai",
             "ollama": "ollama",
+            "stability": "stability",
         }[self.value]
 
     def get_client_options(self) -> dict[str, str]:
@@ -94,6 +103,30 @@ class Lab(StrEnum):
             case _:
                 raise ValueError(
                     f"Unknown audio provider: {lab_config.name!r}. Use 'openai', 'google', 'elevenlabs', or 'openrouter'."
+                )
+
+    def get_image_factory(self, config: LabConfig | None = None, model: str | None = None) -> ImageFactory:
+        lab_config = config or LabConfig(self.value, self)
+        api_key = lab_config.setting("key") or None
+        base_url = lab_config.setting("url") or None
+        match self:
+            case Lab.OPENAI:
+                return OpenAIImageFactory(api_key=api_key, base_url=base_url)
+            case Lab.OPENAI_COMPATIBLE:
+                if lab_config.name == "meta":
+                    return MetaImageFactory(
+                        api_key=api_key,
+                        base_url=base_url,
+                        default_model=lab_config.get_model(model, ModelType.IMAGE) or "muse-image-1.0",
+                    )
+                return OpenAIImageFactory(api_key=api_key, base_url=base_url)
+            case Lab.GOOGLE:
+                return GoogleImageFactory(api_key=api_key)
+            case Lab.STABILITY:
+                return StabilityImageFactory()
+            case _:
+                raise ValueError(
+                    f"Unknown image provider: {lab_config.name!r}. Use 'openai', 'google', 'meta', or 'stability'."
                 )
 
     def config(self, provider: str | None = None, model_type: ModelType = ModelType.TEXT) -> LabConfig:

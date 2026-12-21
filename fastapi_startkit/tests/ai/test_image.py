@@ -127,6 +127,12 @@ class TestImageBuilder(IsolatedAsyncioTestCase):
 
 
 class TestImageGeneration(IsolatedAsyncioTestCase):
+    def setUp(self):
+        from fastapi_startkit.ai import AIConfig
+        from fastapi_startkit.application import app
+
+        app().make("config").set("ai", AIConfig())
+
     async def test_generate_calls_provider_and_returns_response(self):
         provider = _mock_provider()
 
@@ -282,14 +288,13 @@ class TestGoogleImageFactory(IsolatedAsyncioTestCase):
             await provider.edit("Make it blue", b"\x89PNG", "1024x1024")
 
     async def test_image_builder_resolves_google_factory(self):
-        mock_ai_config = MagicMock()
-        mock_ai_config.default_image = "google"
-        mock_ai_config.providers = {"google": MagicMock(key="gkey"), "openai": MagicMock(key="")}
+        from fastapi_startkit.ai import AIConfig, GoogleConfig
+        from fastapi_startkit.ai.image_factory import GoogleImageFactory
+        from fastapi_startkit.application import app
 
-        with patch("fastapi_startkit.ai.image.Config") as mock_config:
-            mock_config.get.return_value = mock_ai_config
-            from fastapi_startkit.ai.image_factory import GoogleImageFactory
+        app().make("config").set("ai", AIConfig(default_image="google", providers={"google": GoogleConfig(key="gkey")}))
 
-            provider = Image.of("test")._resolve_provider()
+        provider = Image.of("test")._resolve_provider()
 
-        assert isinstance(provider, GoogleImageFactory)
+        self.assertIsInstance(provider, GoogleImageFactory)
+        self.assertEqual(provider._api_key, "gkey")
