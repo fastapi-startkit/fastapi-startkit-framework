@@ -1,7 +1,7 @@
 from .agent import Agent
 from .pipeline import Middleware
-from .audio import Audio, AudioResponse
-from .audio_factory import AudioFactory
+from .audio import Audio, AudioConversation, AudioResponse
+from .audio_factory import AudioFactory, ConversationLine
 from .classification import Classification
 from .config.config import (
     AnthropicConfig,
@@ -46,8 +46,10 @@ __all__ = [
     "AgentRecordFake",
     "AssertToolCall",
     "Audio",
+    "AudioConversation",
     "AudioResponse",
     "AudioFactory",
+    "ConversationLine",
     "Classification",
     "BedrockConfig",
     "Document",

@@ -214,11 +214,26 @@ class TestAudioResult(IsolatedAsyncioTestCase):
 # ─── GoogleAudioFactory ───────────────────────────────────────────────────────
 
 
+def _mock_genai_aio(response: MagicMock):
+    mock_types = MagicMock()
+    mock_aclient = MagicMock()
+    mock_aclient.models.generate_content = AsyncMock(return_value=response)
+    mock_aio = MagicMock()
+    mock_aio.__aenter__ = AsyncMock(return_value=mock_aclient)
+    mock_aio.__aexit__ = AsyncMock(return_value=None)
+    mock_client = MagicMock(aio=mock_aio)
+    mock_genai = MagicMock(types=mock_types)
+    mock_genai.Client.return_value = mock_client
+    mock_google = MagicMock(genai=mock_genai)
+    modules = {"google": mock_google, "google.genai": mock_genai, "google.genai.types": mock_types}
+    return modules, mock_genai, mock_types, mock_aclient
+
+
 class TestGoogleAudioFactory(IsolatedAsyncioTestCase):
     async def test_synthesize_returns_wav_bytes(self):
         from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
 
-        fake_pcm = b"\x00\x01" * 100  # 200 bytes of fake PCM16
+        fake_pcm = b"\x00\x01" * 100
 
         mock_part = MagicMock()
         mock_part.inline_data.data = fake_pcm
@@ -227,20 +242,15 @@ class TestGoogleAudioFactory(IsolatedAsyncioTestCase):
         mock_response = MagicMock()
         mock_response.candidates = [mock_candidate]
 
+        modules, _, _, mock_aclient = _mock_genai_aio(mock_response)
         provider = GoogleAudioFactory(api_key="test-key")
 
-        with patch.dict(
-            "sys.modules",
-            {"google": MagicMock(), "google.genai": MagicMock(), "google.genai.types": MagicMock()},
-        ):
-            with patch(
-                "fastapi_startkit.ai.audio_factory.asyncio.to_thread",
-                new=AsyncMock(return_value=mock_response),
-            ):
-                result = await provider.synthesize("Hello world", "nova", "gemini-2.5-flash-preview-tts", 1.0, "mp3")
+        with patch.dict("sys.modules", modules):
+            result = await provider.synthesize("Hello world", "nova", "gemini-2.5-flash-preview-tts", 1.0, "mp3")
 
-        assert result[:4] == b"RIFF"
-        assert result[8:12] == b"WAVE"
+        self.assertEqual(result[:4], b"RIFF")
+        self.assertEqual(result[8:12], b"WAVE")
+        mock_aclient.models.generate_content.assert_awaited_once()
 
     async def test_synthesize_skips_non_audio_parts(self):
         from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
@@ -253,17 +263,9 @@ class TestGoogleAudioFactory(IsolatedAsyncioTestCase):
         mock_candidate.content.parts = [text_part, audio_part]
         mock_response = MagicMock(candidates=[mock_candidate])
 
+        modules, _, _, _ = _mock_genai_aio(mock_response)
         provider = GoogleAudioFactory(api_key="test-key")
-        with (
-            patch.dict(
-                "sys.modules",
-                {"google": MagicMock(), "google.genai": MagicMock(), "google.genai.types": MagicMock()},
-            ),
-            patch(
-                "fastapi_startkit.ai.audio_factory.asyncio.to_thread",
-                new=AsyncMock(return_value=mock_response),
-            ),
-        ):
+        with patch.dict("sys.modules", modules):
             result = await provider.synthesize("Hello world", None, "gemini-2.5-flash-preview-tts", 1.0, "mp3")
 
         self.assertEqual(result[:4], b"RIFF")
@@ -276,19 +278,99 @@ class TestGoogleAudioFactory(IsolatedAsyncioTestCase):
         mock_candidate.content.parts = [MagicMock(inline_data=None)]
         mock_response = MagicMock(candidates=[mock_candidate])
 
+        modules, _, _, _ = _mock_genai_aio(mock_response)
         provider = GoogleAudioFactory(api_key="test-key")
         with (
-            patch.dict(
-                "sys.modules",
-                {"google": MagicMock(), "google.genai": MagicMock(), "google.genai.types": MagicMock()},
-            ),
-            patch(
-                "fastapi_startkit.ai.audio_factory.asyncio.to_thread",
-                new=AsyncMock(return_value=mock_response),
-            ),
+            patch.dict("sys.modules", modules),
             self.assertRaisesRegex(RuntimeError, "returned no audio data"),
         ):
             await provider.synthesize("Hello world", None, "gemini-2.5-flash-preview-tts", 1.0, "mp3")
+
+    async def test_synthesize_uses_v1beta_and_native_async_client(self):
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        mock_part = MagicMock()
+        mock_part.inline_data.data = b"\x00\x01" * 16
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [mock_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        modules, mock_genai, mock_types, mock_aclient = _mock_genai_aio(mock_response)
+        provider = GoogleAudioFactory(api_key="test-key")
+        with patch.dict("sys.modules", modules):
+            await provider.synthesize("Hello world", "nova", "gemini-2.5-flash-preview-tts", 1.0, "mp3")
+
+        mock_types.HttpOptions.assert_called_once_with(api_version="v1beta")
+        mock_genai.Client.assert_called_once_with(
+            api_key="test-key",
+            http_options=mock_types.HttpOptions.return_value,
+        )
+        mock_aclient.models.generate_content.assert_awaited_once()
+
+    async def test_synthesize_supports_language_and_instructions_on_gemini_3(self):
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        mock_part = MagicMock()
+        mock_part.inline_data.data = b"\x00\x01" * 16
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [mock_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        modules, _, mock_types, mock_aclient = _mock_genai_aio(mock_response)
+        provider = GoogleAudioFactory(api_key="test-key")
+        with patch.dict("sys.modules", modules):
+            await provider.synthesize(
+                "Bonjour !",
+                "Kore",
+                "gemini-3.8-flash-tts",
+                1.0,
+                "mp3",
+                language="fr",
+                instructions="Speak warmly in Parisian French.",
+            )
+
+        mock_types.SpeechConfig.assert_called_once_with(
+            voice_config=mock_types.VoiceConfig.return_value,
+            language_code="fr",
+        )
+        mock_types.SpeechMetadata.assert_called_once_with(style="Speak warmly in Parisian French.")
+        self.assertEqual(mock_aclient.models.generate_content.call_args.kwargs["model"], "gemini-3.8-flash-tts")
+        self.assertEqual(
+            mock_aclient.models.generate_content.call_args.kwargs["contents"],
+            [mock_types.Content.return_value],
+        )
+
+    async def test_synthesize_supports_language_and_instructions_on_gemini_2_5(self):
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        mock_part = MagicMock()
+        mock_part.inline_data.data = b"\x00\x01" * 16
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [mock_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        modules, _, mock_types, mock_aclient = _mock_genai_aio(mock_response)
+        provider = GoogleAudioFactory(api_key="test-key")
+        with patch.dict("sys.modules", modules):
+            await provider.synthesize(
+                "Bonjour !",
+                "Kore",
+                "gemini-2.5-flash-preview-tts",
+                1.0,
+                "mp3",
+                language="fr",
+                instructions="Speak warmly.",
+            )
+
+        mock_types.SpeechConfig.assert_called_once_with(
+            voice_config=mock_types.VoiceConfig.return_value,
+            language_code="fr",
+        )
+        mock_types.SpeechMetadata.assert_not_called()
+        self.assertEqual(
+            mock_aclient.models.generate_content.call_args.kwargs["contents"],
+            "Speak warmly.\n\nBonjour !",
+        )
 
     def test_voice_map_covers_openai_aliases(self):
         from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
@@ -775,3 +857,449 @@ class TestOpenRouterAudio(IsolatedAsyncioTestCase):
             speed=0.9,
             response_format="mp3",
         )
+
+
+class TestAudioConversation(IsolatedAsyncioTestCase):
+    def setUp(self):
+        from fastapi_startkit.ai import AIConfig
+        from fastapi_startkit.application import app
+
+        self._config_store = app().make("config")
+        self._original_ai = self._config_store.get("ai")
+        self._config_store.set("ai", AIConfig())
+
+    def tearDown(self):
+        if self._original_ai is not None:
+            self._config_store.set("ai", self._original_ai)
+
+    def test_fluent_builder_records_configuration_and_lines(self):
+        from fastapi_startkit.ai import AudioConversation, ConversationLine
+
+        builder = (
+            Audio.conversation()
+            .model("gemini-3.8-flash-tts")
+            .provider("google")
+            .language("fr")
+            .instructions("Natural French conversation.")
+            .speaker("alice", voice="Kore")
+            .speaker("bob", voice="Puck")
+            .say("alice", "Tu fais quoi ce week-end ?", style="curious")
+            .say("bob", "Je pense aller faire une randonnée.", style="relaxed")
+            .speed(0.95)
+            .format("wav")
+        )
+
+        self.assertIsInstance(builder, AudioConversation)
+        self.assertEqual(builder._model, "gemini-3.8-flash-tts")
+        self.assertEqual(builder._provider, "google")
+        self.assertEqual(builder._language, "fr")
+        self.assertEqual(builder._instructions, "Natural French conversation.")
+        self.assertEqual(builder._speakers, {"alice": "Kore", "bob": "Puck"})
+        self.assertEqual(
+            builder._lines,
+            [
+                ConversationLine(speaker="alice", text="Tu fais quoi ce week-end ?", style="curious"),
+                ConversationLine(speaker="bob", text="Je pense aller faire une randonnée.", style="relaxed"),
+            ],
+        )
+        self.assertEqual(builder._speed, 0.95)
+        self.assertEqual(builder._response_format, "wav")
+
+    def test_speaker_validates_name_and_voice(self):
+        with self.assertRaisesRegex(ValueError, "Speaker name"):
+            Audio.conversation().speaker("  ", voice="Kore")
+        with self.assertRaisesRegex(ValueError, "Speaker voice"):
+            Audio.conversation().speaker("alice", voice="")
+        with self.assertRaisesRegex(ValueError, "already registered"):
+            Audio.conversation().speaker("alice", voice="Kore").speaker("alice", voice="Puck")
+
+    async def test_single_speaker_audio_forwards_language_and_instructions(self):
+        fake_provider = MagicMock()
+        fake_provider.synthesize = AsyncMock(return_value=_fake_audio_bytes())
+
+        builder = (
+            Audio.of("Bonjour !")
+            .model("gemini-3.8-flash-tts")
+            .language("fr")
+            .instructions("Speak cheerfully in French.")
+            .provider("google")
+        )
+        with patch.object(builder, "_resolve_provider", return_value=fake_provider):
+            audio = await builder.generate()
+
+        self.assertIsInstance(audio, AudioResponse)
+        fake_provider.synthesize.assert_awaited_once_with(
+            text="Bonjour !",
+            voice=None,
+            model="gemini-3.8-flash-tts",
+            speed=1.0,
+            fmt="mp3",
+            language="fr",
+            instructions="Speak cheerfully in French.",
+        )
+
+    async def test_single_speaker_audio_keeps_5_param_custom_factory_compatible(self):
+        from fastapi_startkit.ai.audio_factory import AudioFactory
+
+        received: dict[str, object] = {}
+
+        class LegacyAudioFactory(AudioFactory):
+            async def synthesize(self, text: str, voice: str | None, model: str, speed: float, fmt: str) -> bytes:
+                received.update(text=text, voice=voice, model=model, speed=speed, fmt=fmt)
+                return _fake_audio_bytes()
+
+        builder = Audio.of("Hello legacy factory")
+        with patch.object(builder, "_resolve_provider", return_value=LegacyAudioFactory()):
+            audio = await builder.generate()
+
+        self.assertEqual(audio.data, _fake_audio_bytes())
+        self.assertEqual(
+            received,
+            {"text": "Hello legacy factory", "voice": None, "model": "tts-1", "speed": 1.0, "fmt": "mp3"},
+        )
+
+    def test_response_format_validates_and_normalizes(self):
+        self.assertEqual(Audio.of("Hi").response_format(" PCM ")._response_format, "pcm")
+        self.assertEqual(Audio.conversation().response_format("WAV")._response_format, "wav")
+        with self.assertRaisesRegex(ValueError, "response format"):
+            Audio.of("Hi").response_format("  ")
+        with self.assertRaisesRegex(ValueError, "response format"):
+            Audio.conversation().response_format("")
+
+    async def test_google_returns_raw_pcm_when_response_format_is_pcm(self):
+        from fastapi_startkit.ai import ConversationLine
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        fake_pcm = b"\x01\x02\x03\x04" * 16
+        mock_part = MagicMock()
+        mock_part.inline_data.data = fake_pcm
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [mock_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        modules, _, _, _ = _mock_genai_aio(mock_response)
+        provider = GoogleAudioFactory(api_key="test-key")
+        with patch.dict("sys.modules", modules):
+            single = await provider.synthesize("Bonjour !", "Kore", "gemini-3.8-flash-tts", 1.0, "pcm")
+            conv = await provider.synthesize_conversation(
+                speakers={"alice": "Kore", "bob": "Puck"},
+                lines=[ConversationLine(speaker="alice", text="Bonjour !")],
+                model="gemini-3.8-flash-tts",
+                speed=1.0,
+                fmt="pcm",
+            )
+
+        self.assertEqual(single, fake_pcm)
+        self.assertEqual(conv, fake_pcm)
+        self.assertNotEqual(single[:4], b"RIFF")
+
+    async def test_google_unwraps_wav_for_pcm_and_avoids_double_wrapping_wav(self):
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory, _pcm_to_wav
+
+        fake_pcm = b"\x01\x02\x03\x04" * 16
+        wav_payload = _pcm_to_wav(fake_pcm)
+        mock_part = MagicMock()
+        mock_part.inline_data.data = wav_payload
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [mock_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        modules, _, _, _ = _mock_genai_aio(mock_response)
+        provider = GoogleAudioFactory(api_key="test-key")
+        with patch.dict("sys.modules", modules):
+            as_pcm = await provider.synthesize("Bonjour !", "Kore", "gemini-3.8-flash-tts", 1.0, "pcm")
+            as_wav = await provider.synthesize("Bonjour !", "Kore", "gemini-3.8-flash-tts", 1.0, "wav")
+
+        self.assertEqual(as_pcm, fake_pcm)
+        self.assertEqual(as_wav, wav_payload)
+
+    async def test_elevenlabs_maps_response_format_to_output_format(self):
+        from fastapi_startkit.ai.audio_factory import ElevenLabsAudioFactory
+
+        mock_client = MagicMock()
+        mock_client.text_to_speech.convert.return_value = iter([b"raw-pcm"])
+        mock_elevenlabs_mod = MagicMock()
+        mock_elevenlabs_mod.ElevenLabs.return_value = mock_client
+
+        with patch.dict("sys.modules", {"elevenlabs": MagicMock(), "elevenlabs.client": mock_elevenlabs_mod}):
+            result = await ElevenLabsAudioFactory(api_key="el-key").synthesize(
+                "Hello", "nova", "eleven_multilingual_v2", 1.0, "pcm"
+            )
+
+        self.assertEqual(result, b"raw-pcm")
+        self.assertEqual(mock_client.text_to_speech.convert.call_args.kwargs["output_format"], "pcm_24000")
+
+    async def test_response_format_pcm_uses_pcm_extension_on_store(self):
+        fake_provider = MagicMock()
+        fake_provider.synthesize = AsyncMock(return_value=b"\x01\x02" * 16)
+
+        builder = Audio.of("Bonjour !").response_format("pcm")
+        with patch.object(builder, "_resolve_provider", return_value=fake_provider):
+            audio = await builder.generate()
+
+        with patch("fastapi_startkit.ai.audio.Storage", None):
+            stored_path = await audio.store()
+
+        self.assertTrue(stored_path.endswith(".pcm"))
+        try:
+            with open(stored_path, "rb") as file:
+                self.assertEqual(file.read(), b"\x01\x02" * 16)
+        finally:
+            os.remove(stored_path)
+
+    async def test_openai_single_speaker_forwards_instructions_when_set(self):
+        from fastapi_startkit.ai.audio_factory import OpenAIAudioFactory
+
+        mock_speech_response = MagicMock()
+        mock_speech_response.read.return_value = _fake_audio_bytes()
+        mock_client = MagicMock()
+        mock_client.audio.speech.create = AsyncMock(return_value=mock_speech_response)
+        mock_openai_mod = MagicMock()
+        mock_openai_mod.AsyncOpenAI.return_value = mock_client
+
+        with patch.dict("sys.modules", {"openai": mock_openai_mod}):
+            result = await OpenAIAudioFactory(api_key="test-key").synthesize(
+                "Bonjour !",
+                "nova",
+                "gpt-4o-mini-tts",
+                1.0,
+                "mp3",
+                language="fr",
+                instructions="Speak cheerfully.",
+            )
+
+        self.assertEqual(result, _fake_audio_bytes())
+        mock_client.audio.speech.create.assert_awaited_once_with(
+            model="gpt-4o-mini-tts",
+            voice="nova",
+            input="Bonjour !",
+            speed=1.0,
+            response_format="mp3",
+            instructions="Speak cheerfully.",
+        )
+
+    async def test_conversation_response_can_be_stored(self):
+        fake_provider = MagicMock()
+        fake_provider.synthesize_conversation = AsyncMock(return_value=_fake_audio_bytes())
+
+        builder = Audio.conversation().speaker("alice", voice="Kore").say("alice", "Bonjour !")
+        with patch.object(builder, "_resolve_provider", return_value=fake_provider):
+            audio = await builder.generate()
+
+        with patch("fastapi_startkit.ai.audio.Storage", None):
+            stored_path = await audio.store()
+
+        self.assertTrue(os.path.exists(stored_path))
+        try:
+            with open(stored_path, "rb") as file:
+                self.assertEqual(file.read(), _fake_audio_bytes())
+        finally:
+            os.remove(stored_path)
+
+    def test_say_validates_speaker_and_text(self):
+        with self.assertRaisesRegex(ValueError, "Speaker name"):
+            Audio.conversation().say("", "Bonjour")
+        with self.assertRaisesRegex(ValueError, "line text"):
+            Audio.conversation().say("alice", "   ")
+
+    async def test_generate_rejects_empty_conversation(self):
+        with self.assertRaisesRegex(ValueError, "at least one line"):
+            await Audio.conversation().speaker("alice", voice="Kore").generate()
+
+    async def test_generate_rejects_unregistered_speaker(self):
+        with self.assertRaisesRegex(ValueError, "Unknown speaker 'bob'"):
+            await (
+                Audio.conversation()
+                .speaker("alice", voice="Kore")
+                .say("alice", "Salut")
+                .say("bob", "Bonjour")
+                .generate()
+            )
+
+    async def test_generate_dispatches_to_provider_and_returns_audio_response(self):
+        from fastapi_startkit.ai import ConversationLine
+
+        fake_provider = MagicMock()
+        fake_provider.synthesize_conversation = AsyncMock(return_value=_fake_audio_bytes())
+
+        builder = (
+            Audio.conversation()
+            .model("gemini-3.8-flash-tts")
+            .provider("google")
+            .language("fr")
+            .instructions("Natural French conversation.")
+            .speaker("alice", voice="Kore")
+            .speaker("bob", voice="Puck")
+            .say("alice", "Tu fais quoi ce week-end ?", style="curious")
+            .say("bob", "Je pense aller faire une randonnée.", style="relaxed")
+        )
+
+        with patch.object(builder, "_resolve_provider", return_value=fake_provider):
+            audio = await builder.generate()
+
+        self.assertIsInstance(audio, AudioResponse)
+        self.assertEqual(audio.data, _fake_audio_bytes())
+        fake_provider.synthesize_conversation.assert_awaited_once_with(
+            speakers={"alice": "Kore", "bob": "Puck"},
+            lines=[
+                ConversationLine(speaker="alice", text="Tu fais quoi ce week-end ?", style="curious"),
+                ConversationLine(speaker="bob", text="Je pense aller faire une randonnée.", style="relaxed"),
+            ],
+            model="gemini-3.8-flash-tts",
+            speed=1.0,
+            fmt="mp3",
+            language="fr",
+            instructions="Natural French conversation.",
+        )
+
+    async def test_openai_and_elevenlabs_factories_raise_not_implemented(self):
+        from fastapi_startkit.ai import ConversationLine
+        from fastapi_startkit.ai.audio_factory import ElevenLabsAudioFactory, OpenAIAudioFactory
+
+        lines = [ConversationLine(speaker="alice", text="Hello")]
+        with self.assertRaisesRegex(NotImplementedError, "OpenAIAudioFactory"):
+            await OpenAIAudioFactory(api_key="test").synthesize_conversation(
+                speakers={"alice": "nova"},
+                lines=lines,
+                model="tts-1",
+                speed=1.0,
+                fmt="mp3",
+            )
+        with self.assertRaisesRegex(NotImplementedError, "ElevenLabsAudioFactory"):
+            await ElevenLabsAudioFactory(api_key="test").synthesize_conversation(
+                speakers={"alice": "nova"},
+                lines=lines,
+                model="eleven_multilingual_v2",
+                speed=1.0,
+                fmt="mp3",
+            )
+
+    async def test_google_conversation_uses_speech_metadata_for_gemini_3(self):
+        from fastapi_startkit.ai import ConversationLine
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        fake_pcm = b"\x00\x01" * 64
+        mock_part = MagicMock()
+        mock_part.inline_data.data = fake_pcm
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [mock_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        modules, _, mock_types, mock_aclient = _mock_genai_aio(mock_response)
+        provider = GoogleAudioFactory(api_key="test-key")
+        with patch.dict("sys.modules", modules):
+            result = await provider.synthesize_conversation(
+                speakers={"alice": "Kore", "bob": "nova"},
+                lines=[
+                    ConversationLine(speaker="alice", text="Tu fais quoi ce week-end ?", style="curious"),
+                    ConversationLine(speaker="bob", text="Je pense aller faire une randonnée.", style="relaxed"),
+                ],
+                model="gemini-3.8-flash-tts",
+                speed=1.0,
+                fmt="mp3",
+                language="fr",
+                instructions="Natural French conversation.",
+            )
+
+        self.assertEqual(result[:4], b"RIFF")
+        self.assertEqual(result[8:12], b"WAVE")
+        mock_types.HttpOptions.assert_called_once_with(api_version="v1beta")
+        mock_types.PrebuiltVoiceConfig.assert_any_call(voice_name="Kore")
+        mock_types.PrebuiltVoiceConfig.assert_any_call(voice_name="Aoede")
+        mock_types.SpeechConfig.assert_called_once_with(
+            language_code="fr",
+            multi_speaker_voice_config=mock_types.MultiSpeakerVoiceConfig.return_value,
+        )
+        mock_types.SpeechMetadata.assert_any_call(
+            speaker="alice",
+            style="Natural French conversation. Tone: curious",
+        )
+        mock_types.SpeechMetadata.assert_any_call(
+            speaker="bob",
+            style="Natural French conversation. Tone: relaxed",
+        )
+        self.assertEqual(mock_aclient.models.generate_content.call_args.kwargs["model"], "gemini-3.8-flash-tts")
+        self.assertEqual(
+            mock_aclient.models.generate_content.call_args.kwargs["contents"],
+            [mock_types.Content.return_value],
+        )
+
+    async def test_google_conversation_uses_transcript_prompt_for_gemini_2_5(self):
+        from fastapi_startkit.ai import ConversationLine
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        fake_pcm = b"\x00\x01" * 64
+        mock_part = MagicMock()
+        mock_part.inline_data.data = fake_pcm
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [mock_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        modules, _, mock_types, mock_aclient = _mock_genai_aio(mock_response)
+        provider = GoogleAudioFactory(api_key="test-key")
+        with patch.dict("sys.modules", modules):
+            result = await provider.synthesize_conversation(
+                speakers={"alice": "Kore", "bob": "Puck"},
+                lines=[
+                    ConversationLine(speaker="alice", text="Bonjour !", style="warm"),
+                    ConversationLine(speaker="bob", text="Salut !"),
+                ],
+                model="gemini-2.5-flash-preview-tts",
+                speed=1.0,
+                fmt="mp3",
+                language="fr",
+                instructions="Friendly French greeting.",
+            )
+
+        self.assertEqual(result[:4], b"RIFF")
+        self.assertEqual(
+            mock_aclient.models.generate_content.call_args.kwargs["contents"],
+            "Friendly French greeting.\n\nalice (warm): Bonjour !\nbob: Salut !",
+        )
+        mock_types.SpeechMetadata.assert_not_called()
+
+    async def test_google_conversation_single_speaker_uses_voice_config(self):
+        from fastapi_startkit.ai import ConversationLine
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        mock_part = MagicMock()
+        mock_part.inline_data.data = b"\x00\x01" * 32
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [mock_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        modules, _, mock_types, _ = _mock_genai_aio(mock_response)
+        provider = GoogleAudioFactory(api_key="test-key")
+        with patch.dict("sys.modules", modules):
+            await provider.synthesize_conversation(
+                speakers={"alice": "Kore"},
+                lines=[ConversationLine(speaker="alice", text="Bonjour !")],
+                model="gemini-3.8-flash-tts",
+                speed=1.0,
+                fmt="mp3",
+            )
+
+        mock_types.SpeechConfig.assert_called_once_with(voice_config=mock_types.VoiceConfig.return_value)
+        mock_types.MultiSpeakerVoiceConfig.assert_not_called()
+
+    async def test_google_conversation_raises_when_no_audio_data_returned(self):
+        from fastapi_startkit.ai import ConversationLine
+        from fastapi_startkit.ai.audio_factory import GoogleAudioFactory
+
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [MagicMock(inline_data=None)]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        modules, _, _, _ = _mock_genai_aio(mock_response)
+        provider = GoogleAudioFactory(api_key="test-key")
+        with (
+            patch.dict("sys.modules", modules),
+            self.assertRaisesRegex(RuntimeError, "returned no audio data"),
+        ):
+            await provider.synthesize_conversation(
+                speakers={"alice": "Kore", "bob": "Puck"},
+                lines=[ConversationLine(speaker="alice", text="Bonjour !")],
+                model="gemini-3.8-flash-tts",
+                speed=1.0,
+                fmt="mp3",
+            )

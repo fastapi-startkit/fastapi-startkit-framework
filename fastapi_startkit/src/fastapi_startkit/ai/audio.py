@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 
-from .audio_factory import AudioFactory
+from .audio_factory import AudioFactory, ConversationLine
 from .lab import LabConfig, ModelType
 
 try:
@@ -101,6 +101,8 @@ class Audio:
         self._voice: str | None = None
         self._model: str | None = None
         self._provider: str | None = None
+        self._language: str | None = None
+        self._instructions: str | None = None
         self._speed: float = 1.0
         self._response_format: str = "mp3"
 
@@ -108,6 +110,10 @@ class Audio:
     def of(cls, text: str) -> "Audio":
         """Create an :class:`Audio` builder with the given input text."""
         return cls(text)
+
+    @classmethod
+    def conversation(cls) -> AudioConversation:
+        return AudioConversation()
 
     def female(self) -> "Audio":
         """Use a female voice (``nova``)."""
@@ -140,26 +146,133 @@ class Audio:
         self._provider = name
         return self
 
+    def language(self, code: str) -> "Audio":
+        self._language = code
+        return self
+
+    def instructions(self, text: str) -> "Audio":
+        self._instructions = text
+        return self
+
     def speed(self, value: float) -> "Audio":
         """Set speech speed (0.25 – 4.0, default: 1.0)."""
         self._speed = value
         return self
 
-    def format(self, fmt: str) -> "Audio":
-        """Set output format: ``mp3``, ``opus``, ``aac``, or ``flac``."""
-        self._response_format = fmt
+    def response_format(self, fmt: str) -> "Audio":
+        if not fmt or not fmt.strip():
+            raise ValueError("Audio response format must be a non-empty string.")
+        self._response_format = fmt.strip().lower()
         return self
+
+    def format(self, fmt: str) -> "Audio":
+        return self.response_format(fmt)
 
     async def generate(self) -> AudioResponse:
         """Call the configured TTS provider and return an :class:`AudioResponse`."""
         lab_config = LabConfig.resolve(self._provider, ModelType.AUDIO)
         provider = self._resolve_provider(lab_config)
-        data = await provider.synthesize(
-            text=self._text,
-            voice=self._voice,
+        model = lab_config.get_model(self._model, ModelType.AUDIO)
+        if self._language is None and self._instructions is None:
+            data = await provider.synthesize(
+                text=self._text,
+                voice=self._voice,
+                model=model,
+                speed=self._speed,
+                fmt=self._response_format,
+            )
+        else:
+            data = await provider.synthesize(
+                text=self._text,
+                voice=self._voice,
+                model=model,
+                speed=self._speed,
+                fmt=self._response_format,
+                language=self._language,
+                instructions=self._instructions,
+            )
+        return AudioResponse(data=data, fmt=self._response_format)
+
+    def _resolve_provider(self, lab_config: LabConfig | None = None) -> AudioFactory:
+        lab_config = lab_config or LabConfig.resolve(self._provider, ModelType.AUDIO)
+        return lab_config.driver.get_audio_factory(lab_config)
+
+
+class AudioConversation:
+    def __init__(self) -> None:
+        self._model: str | None = None
+        self._provider: str | None = None
+        self._language: str | None = None
+        self._instructions: str | None = None
+        self._speed: float = 1.0
+        self._response_format: str = "mp3"
+        self._speakers: dict[str, str] = {}
+        self._lines: list[ConversationLine] = []
+
+    def model(self, name: str) -> AudioConversation:
+        self._model = name
+        return self
+
+    def provider(self, name: str) -> AudioConversation:
+        self._provider = name
+        return self
+
+    def language(self, code: str) -> AudioConversation:
+        self._language = code
+        return self
+
+    def instructions(self, text: str) -> AudioConversation:
+        self._instructions = text
+        return self
+
+    def speaker(self, name: str, voice: str) -> AudioConversation:
+        if not name or not name.strip():
+            raise ValueError("Speaker name must be a non-empty string.")
+        if not voice or not voice.strip():
+            raise ValueError("Speaker voice must be a non-empty string.")
+        if name in self._speakers:
+            raise ValueError(f"Speaker {name!r} is already registered.")
+        self._speakers[name] = voice
+        return self
+
+    def say(self, speaker: str, text: str, style: str | None = None) -> AudioConversation:
+        if not speaker or not speaker.strip():
+            raise ValueError("Speaker name must be a non-empty string.")
+        if not text or not text.strip():
+            raise ValueError("Conversation line text must be a non-empty string.")
+        self._lines.append(ConversationLine(speaker=speaker, text=text, style=style))
+        return self
+
+    def speed(self, value: float) -> AudioConversation:
+        self._speed = value
+        return self
+
+    def response_format(self, fmt: str) -> AudioConversation:
+        if not fmt or not fmt.strip():
+            raise ValueError("Audio response format must be a non-empty string.")
+        self._response_format = fmt.strip().lower()
+        return self
+
+    def format(self, fmt: str) -> AudioConversation:
+        return self.response_format(fmt)
+
+    async def generate(self) -> AudioResponse:
+        if not self._lines:
+            raise ValueError("Audio conversation requires at least one line.")
+        for line in self._lines:
+            if line.speaker not in self._speakers:
+                raise ValueError(f"Unknown speaker {line.speaker!r}. Register it with .speaker() first.")
+
+        lab_config = LabConfig.resolve(self._provider, ModelType.AUDIO)
+        provider = self._resolve_provider(lab_config)
+        data = await provider.synthesize_conversation(
+            speakers=dict(self._speakers),
+            lines=list(self._lines),
             model=lab_config.get_model(self._model, ModelType.AUDIO),
             speed=self._speed,
             fmt=self._response_format,
+            language=self._language,
+            instructions=self._instructions,
         )
         return AudioResponse(data=data, fmt=self._response_format)
 

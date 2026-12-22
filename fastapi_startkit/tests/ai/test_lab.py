@@ -29,7 +29,7 @@ class TestLab(unittest.TestCase):
 
     def test_get_model_image_default(self):
         self.assertEqual(Lab.OPENAI.get_model(model_type=ModelType.IMAGE), "dall-e-3")
-        self.assertEqual(Lab.GOOGLE.get_model(model_type=ModelType.IMAGE), "imagen-3.0-generate-002")
+        self.assertEqual(Lab.GOOGLE.get_model(model_type=ModelType.IMAGE), "gemini-2.5-flash-image")
 
     def test_embeddings_model_type_reads_default_embeddings(self):
         self.assertEqual(ModelType.EMBEDDINGS.key, "default_embeddings")

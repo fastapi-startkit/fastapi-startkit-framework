@@ -272,6 +272,64 @@ class TestGoogleImageFactory(IsolatedAsyncioTestCase):
 
         assert result == fake_bytes
 
+    async def test_generate_uses_generate_content_for_gemini_image_models(self):
+        from fastapi_startkit.ai.image_factory import GoogleImageFactory
+
+        fake_bytes = b"\x89PNG\r\n"
+        text_part = MagicMock(inline_data=None)
+        image_part = MagicMock()
+        image_part.inline_data.data = fake_bytes
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [text_part, image_part]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        mock_types = MagicMock()
+        mock_genai = MagicMock(types=mock_types)
+        mock_google = MagicMock(genai=mock_genai)
+
+        with (
+            patch.dict(
+                "sys.modules",
+                {"google": mock_google, "google.genai": mock_genai, "google.genai.types": mock_types},
+            ),
+            patch(
+                "fastapi_startkit.ai.image_factory.asyncio.to_thread",
+                new=AsyncMock(return_value=mock_response),
+            ) as mock_to_thread,
+        ):
+            provider = GoogleImageFactory(api_key="test-key")
+            result = await provider.generate("A sunset", "1792x1024", "gemini-2.5-flash-image", "standard")
+
+        self.assertEqual(result, fake_bytes)
+        mock_types.ImageConfig.assert_called_once_with(aspect_ratio="16:9")
+        mock_types.GenerateContentConfig.assert_called_once_with(
+            response_modalities=["IMAGE"],
+            image_config=mock_types.ImageConfig.return_value,
+        )
+        self.assertEqual(mock_to_thread.call_args.kwargs["model"], "gemini-2.5-flash-image")
+        self.assertEqual(mock_to_thread.call_args.kwargs["contents"], "A sunset")
+
+    async def test_generate_raises_when_gemini_image_model_returns_no_image_part(self):
+        from fastapi_startkit.ai.image_factory import GoogleImageFactory
+
+        mock_candidate = MagicMock()
+        mock_candidate.content.parts = [MagicMock(inline_data=None)]
+        mock_response = MagicMock(candidates=[mock_candidate])
+
+        with (
+            patch.dict(
+                "sys.modules",
+                {"google": MagicMock(), "google.genai": MagicMock(), "google.genai.types": MagicMock()},
+            ),
+            patch(
+                "fastapi_startkit.ai.image_factory.asyncio.to_thread",
+                new=AsyncMock(return_value=mock_response),
+            ),
+            self.assertRaisesRegex(RuntimeError, "returned no image data"),
+        ):
+            provider = GoogleImageFactory(api_key="test-key")
+            await provider.generate("A sunset", "1024x1024", "gemini-2.5-flash-image", "standard")
+
     def test_aspect_ratio_mapping(self):
         from fastapi_startkit.ai.image_factory import GoogleImageFactory
 
