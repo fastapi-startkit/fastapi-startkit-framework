@@ -3,9 +3,12 @@ import itertools
 import json
 import os
 import runpy
+import shlex
 import subprocess
 import sys
+import tempfile
 import tomllib
+import unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -261,3 +264,47 @@ def test_cli_module_entry_point(monkeypatch, capsys):
         runpy.run_module("fastapi_startkit.installer.cli", run_name="__main__")
     assert exit.value.code == 0
     assert "Fastapi Startkit" in capsys.readouterr().out
+
+
+class TestInstallerNextSteps(unittest.TestCase):
+    def setUp(self) -> None:
+        cli = create_cli()
+        cli.auto_exits(False)
+        self.tester = CommandTester(cli.find("init"))
+
+    def test_cd_step_printed_after_ready_before_run_and_migrate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "custom app"
+            with (
+                patch("fastapi_startkit.installer.init_command.shutil.which", return_value="/bin/uv"),
+                patch(
+                    "fastapi_startkit.installer.init_command.subprocess.run",
+                    return_value=subprocess.CompletedProcess([], 0),
+                ),
+            ):
+                exit_code = self.tester.execute(f'"{destination}" -n --frontend react --database postgres')
+            self.assertEqual(exit_code, 0)
+            output = self.tester.io.fetch_output()
+            cd_line = f"Next: cd {shlex.quote(str(destination))}"
+            self.assertEqual(output.count(cd_line), 1)
+            ready_index = output.index("Your application is ready.")
+            cd_index = output.index(cd_line)
+            run_index = output.index("Run: uv run python artisan serve")
+            frontend_index = output.index("In another terminal: npm install && npm run dev")
+            migrate_index = output.index("Migrate: uv run python artisan db:migrate")
+            self.assertLess(ready_index, cd_index)
+            self.assertLess(cd_index, output.index("Configure database credentials"))
+            self.assertLess(output.index("Configure database credentials"), migrate_index)
+            self.assertLess(migrate_index, run_index)
+            self.assertLess(run_index, frontend_index)
+
+    def test_cd_step_printed_before_uv_sync_when_no_deps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "my-project"
+            exit_code = self.tester.execute(f"{destination} -n --no-deps")
+            self.assertEqual(exit_code, 0)
+            output = self.tester.io.fetch_output()
+            cd_line = f"Next: cd {shlex.quote(str(destination))}"
+            self.assertEqual(output.count(cd_line), 1)
+            self.assertLess(output.index(cd_line), output.index("Run uv sync"))
+            self.assertLess(output.index(cd_line), output.index("Run: uv run python artisan serve"))
